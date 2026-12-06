@@ -59,26 +59,42 @@ export default function Services({ onNavigate }: ServicesProps) {
   const [pillars, setPillars] = useState<any[]>([]);
 
   useEffect(() => {
+    const mapServiceItem = (item: any) => ({
+      id: item.slug,
+      slug: item.slug === 'training' ? 'training' : `service-${item.slug}`,
+      icon: ICON_MAP[item.slug] || Database,
+      title: item.title,
+      short: item.short_description,
+      image: item.image_url,
+      accent: item.slug === 'records' ? '#1a6b9a' : item.slug === 'asset' ? '#2d6a4f' : item.slug === 'iso' ? '#7b2d8b' : '#9a4b1a',
+    });
+
     async function loadServices() {
-      const { data } = await supabase
-        .from('services')
-        .select('*')
-        .eq('is_active', true)
-        .order('sort_order');
-      if (data && data.length > 0) {
-        const mapped = data.map(item => ({
-          id: item.slug,
-          slug: item.slug === 'training' ? 'training' : `service-${item.slug}`,
-          icon: ICON_MAP[item.slug] || Database,
-          title: item.title,
-          short: item.short_description,
-          image: item.image_url,
-          accent: item.slug === 'records' ? '#1a6b9a' : item.slug === 'asset' ? '#2d6a4f' : item.slug === 'iso' ? '#7b2d8b' : '#9a4b1a',
-        }));
-        setPillars(mapped);
-      } else {
-        setPillars(SERVICE_PILLARS);
-      }
+      try {
+        const localServices = localStorage.getItem('local_services');
+        if (localServices) {
+          const parsed = JSON.parse(localServices);
+          const active = parsed.filter((s: any) => s.is_active !== false);
+          if (active.length > 0) {
+            setPillars(active.map(mapServiceItem));
+            return;
+          }
+        }
+      } catch { /* fall through */ }
+
+      try {
+        const { data } = await supabase
+          .from('services')
+          .select('*')
+          .eq('is_active', true)
+          .order('sort_order');
+        if (data && data.length > 0) {
+          setPillars(data.map(mapServiceItem));
+          return;
+        }
+      } catch { /* fall through */ }
+
+      setPillars(SERVICE_PILLARS);
     }
     loadServices();
   }, []);

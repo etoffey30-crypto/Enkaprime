@@ -12,6 +12,7 @@ import Training from './pages/Training';
 import About from './pages/About';
 import Admin from './pages/Admin';
 import Blogs from './pages/Blogs';
+import BlogPost from './pages/BlogPost';
 
 const NAV_LINKS = [
   { label: 'Home', href: 'home' },
@@ -39,6 +40,169 @@ function getPageFromPath(): string {
   return hash || path || 'home';
 }
 
+interface ContactPageProps {
+  dbSettings: Record<string, string>;
+  submitted: boolean;
+  formData: { name: string; email: string; organization: string; message: string };
+  nameRef: React.RefObject<HTMLInputElement>;
+  emailRef: React.RefObject<HTMLInputElement>;
+  orgRef: React.RefObject<HTMLInputElement>;
+  messageRef: React.RefObject<HTMLTextAreaElement>;
+  onSubmit: (e: React.FormEvent) => void;
+}
+
+function ContactPage({
+  dbSettings,
+  submitted,
+  formData,
+  nameRef,
+  emailRef,
+  orgRef,
+  messageRef,
+  onSubmit,
+}: ContactPageProps) {
+  return (
+    <div className="min-h-screen bg-white font-sans pt-20">
+      <section className="relative py-14 sm:py-20 overflow-hidden">
+        <div className="absolute inset-0">
+          <img
+            src={dbSettings.contact_hero_image || "https://images.pexels.com/photos/3808517/pexels-photo-3808517.jpeg"}
+            alt="Contact"
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${NAVY}95, ${NAVY}85)` }} />
+        </div>
+
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 relative z-10">
+          <h1 className="text-4xl md:text-6xl font-bold text-white mb-4 drop-shadow-lg">
+            {dbSettings.contact_page_title || "Let's Start a"} <span style={{ color: GOLD }}>Conversation</span>
+          </h1>
+          <p className="text-blue-100 text-lg sm:text-xl max-w-3xl drop-shadow-md">
+            {dbSettings.contact_page_subtitle || 'Contact us today to discuss your training needs.'}
+          </p>
+        </div>
+      </section>
+
+      <section className="py-14 sm:py-24 bg-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          <div className="grid lg:grid-cols-2 gap-10 lg:gap-16">
+            <div>
+              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-bold tracking-widest uppercase mb-6"
+                style={{ background: `${GOLD}22`, color: GOLD }}>
+                Get In Touch
+              </div>
+              <h2 className="text-3xl sm:text-4xl font-bold mb-6" style={{ color: NAVY }}>
+                We're Here<br />to Help
+              </h2>
+              <p className="text-gray-600 mb-10 leading-relaxed">
+                All training programmes are delivered in-house. Contact us to discuss scheduling,
+                customisation, and pricing for your organisation.
+              </p>
+
+              <div className="space-y-4">
+                {[
+                  { icon: Mail, label: 'Email Us', value: dbSettings.contact_email || 'info@enkaprime.com', href: `mailto:${dbSettings.contact_email || 'info@enkaprime.com'}` },
+                  { icon: Phone, label: 'Call Us', value: dbSettings.contact_phone || '0200 769 146', href: `tel:${(dbSettings.contact_phone || '0200769146').replace(/\s+/g, '')}` },
+                  { icon: MapPin, label: 'Location', value: dbSettings.contact_location || 'In-House — Nationwide Delivery', href: '#' },
+                ].map(({ icon: Icon, label, value, href }) => (
+                  <a
+                    key={label}
+                    href={href}
+                    className="flex items-center gap-4 p-4 rounded-xl hover:bg-gray-50 transition-colors group break-words"
+                  >
+                    <div className="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0"
+                      style={{ background: `${NAVY}08` }}>
+                      <Icon size={20} style={{ color: NAVY }} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs text-gray-400 font-medium mb-0.5">{label}</div>
+                      <div className="font-semibold group-hover:underline text-sm" style={{ color: NAVY }}>{value}</div>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </div>
+
+            <div className="relative z-10">
+              {submitted ? (
+                <div className="h-full min-h-80 flex flex-col items-center justify-center text-center p-10 rounded-2xl"
+                  style={{ background: `${NAVY}05`, border: `1px solid ${GOLD}35` }}>
+                  <CheckCircle size={48} style={{ color: GOLD }} className="mb-4" />
+                  <h3 className="text-2xl font-bold mb-2" style={{ color: NAVY }}>Message Received</h3>
+                  <p className="text-gray-500">Thank you for reaching out. Our team will be in touch with you shortly.</p>
+                </div>
+              ) : (
+                <form onSubmit={onSubmit} className="space-y-5">
+                  {[
+                    { name: 'name', label: 'Full Name', type: 'text', placeholder: 'Your full name', autoComplete: 'name' },
+                    { name: 'email', label: 'Email Address', type: 'email', placeholder: 'your@email.com', autoComplete: 'email' },
+                    { name: 'organization', label: 'Organisation', type: 'text', placeholder: 'Your organisation name', autoComplete: 'organization' },
+                  ].map(field => {
+                    const id = `contact-${field.name}`;
+                    return (
+                      <div key={field.name}>
+                        <label htmlFor={id} className="block text-sm font-semibold mb-2" style={{ color: NAVY }}>
+                          {field.label}
+                        </label>
+                        <input
+                          id={id}
+                          ref={field.name === 'name' ? nameRef : field.name === 'email' ? emailRef : orgRef}
+                          name={field.name}
+                          type={field.type}
+                          required
+                          autoComplete={field.autoComplete}
+                          placeholder={field.placeholder}
+                          defaultValue={formData[field.name as keyof typeof formData]}
+                          onKeyDown={e => e.stopPropagation()}
+                          onKeyUp={e => e.stopPropagation()}
+                          onInput={e => e.stopPropagation()}
+                          onMouseDown={e => e.stopPropagation()}
+                          onTouchStart={e => e.stopPropagation()}
+                          onFocus={e => e.stopPropagation()}
+                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-yellow-500 focus:ring-2 focus:ring-yellow-100 text-gray-800 bg-gray-50 placeholder-gray-400 transition-all"
+                        />
+                      </div>
+                    );
+                  })}
+                  <div>
+                    <label htmlFor="contact-message" className="block text-sm font-semibold mb-2" style={{ color: NAVY }}>
+                      Training Interest / Message
+                    </label>
+                    <textarea
+                      id="contact-message"
+                      ref={messageRef}
+                      name="message"
+                      rows={4}
+                      required
+                      autoComplete="off"
+                      placeholder="Which programmes are you interested in? Any specific requirements?"
+                      defaultValue={formData.message}
+                      onKeyDown={e => e.stopPropagation()}
+                      onKeyUp={e => e.stopPropagation()}
+                      onInput={e => e.stopPropagation()}
+                      onMouseDown={e => e.stopPropagation()}
+                      onTouchStart={e => e.stopPropagation()}
+                      onFocus={e => e.stopPropagation()}
+                      className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-yellow-500 focus:ring-2 focus:ring-yellow-100 text-gray-800 bg-gray-50 placeholder-gray-400 resize-none transition-all"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="w-full py-4 font-bold text-base rounded-xl transition-all duration-200 hover:scale-[1.02] hover:shadow-lg text-white"
+                    style={{ background: NAVY }}
+                  >
+                    Send Enquiry
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export default function App() {
   const [currentPage, setCurrentPage] = useState(getPageFromPath);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -61,15 +225,35 @@ export default function App() {
 
   // Database-driven data
   const [dbSettings, setDbSettings] = useState<Record<string, string>>({});
-  const showAnnouncement = dbSettings.announcement_bar_enabled === 'true' && !announcementDismissed;
+
+  const bannerConfig = (() => {
+    const defaults = {
+      is_active: true,
+      link_text: 'Click here',
+      text: 'to download the 2026 Enka Prime Training Calendar',
+      cta_link: '',
+      file_data: '',
+      file_name: '',
+    };
+    try {
+      const raw = dbSettings.download_banner;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed) return { ...defaults, ...parsed };
+      }
+    } catch { /* use defaults */ }
+    return defaults;
+  })();
+
+  const showBanner = Boolean(bannerConfig.is_active) && !announcementDismissed;
 
   useEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty('--announcement-height', showAnnouncement ? '40px' : '0px');
-  }, [showAnnouncement]);
+    root.style.setProperty('--announcement-height', showBanner ? '44px' : '0px');
+  }, [showBanner]);
 
   const loadPublicData = useCallback(async () => {
-    // Load from localStorage first (set by AdminCMS local/mock mode)
+    // Load from localStorage first (set by Admin local/mock mode)
     const localSettingsRaw = localStorage.getItem('local_settings');
     const localMap: Record<string, string> = {};
     if (localSettingsRaw) {
@@ -412,28 +596,32 @@ export default function App() {
     window.history.pushState(null, '', url);
     setCurrentPage(page);
 
-    // Update page title and canonical for SEO
-    const titles: Record<string, string> = {
-      home: 'Enka Prime Consulting Ltd | Business Advisory, Records Digitalisation & Corporate Training',
-      about: 'About Us | Enka Prime Consulting Ltd',
-      services: 'Our Services | Records Digitalisation, Asset Tagging, ISO & Training | Enka Prime',
-      'service-records': 'Records Digitalisation & Document Management | Enka Prime Consulting',
-      'service-asset': 'Asset Tagging & Register Development | Enka Prime Consulting',
-      'service-iso': 'ISO Implementation & Compliance Support | Enka Prime Consulting',
-      training: 'Training & Capacity Building | Corporate Programmes | Enka Prime',
-      blogs: 'Corporate Insights & Blogs | Enka Prime Consulting',
-      contact: 'Contact Us | Enka Prime Consulting Ltd',
-    };
-    document.title = titles[page] || titles.home;
-    const canonical = document.querySelector('link[rel="canonical"]');
-    if (canonical) canonical.setAttribute('href', `https://enkaprime.com${url}`);
+    // Update page title and canonical for SEO (BlogPost manages its own article metadata)
+    if (!page.startsWith('blogs/')) {
+      const titles: Record<string, string> = {
+        home: 'Enka Prime Consulting Ltd | Business Advisory, Records Digitalisation & Corporate Training',
+        about: 'About Us | Enka Prime Consulting Ltd',
+        services: 'Our Services | Records Digitalisation, Asset Tagging, ISO & Training | Enka Prime',
+        'service-records': 'Records Digitalisation & Document Management | Enka Prime Consulting',
+        'service-asset': 'Asset Tagging & Register Development | Enka Prime Consulting',
+        'service-iso': 'ISO Implementation & Compliance Support | Enka Prime Consulting',
+        training: 'Training & Capacity Building | Corporate Programmes | Enka Prime',
+        'upcoming-training': 'Training & Capacity Building | Corporate Programmes | Enka Prime',
+        programmes: 'Training & Capacity Building | Corporate Programmes | Enka Prime',
+        blogs: 'Corporate Insights & Blogs | Enka Prime Consulting',
+        contact: 'Contact Us | Enka Prime Consulting Ltd',
+      };
+      document.title = titles[page] || titles.home;
+      const canonical = document.querySelector('link[rel="canonical"]');
+      if (canonical) canonical.setAttribute('href', `https://enkaprime.com${url}`);
+    }
 
     // Track page visit in localStorage and Supabase
     try {
       const visit = { id: Math.random().toString(36).slice(2), time: new Date().toISOString(), page: url, ua: navigator.userAgent.slice(0, 80) };
       const visits = JSON.parse(localStorage.getItem('local_visitors') || '[]');
       localStorage.setItem('local_visitors', JSON.stringify([...visits, visit].slice(-500)));
-      supabase.from('page_visits').insert({ page: url, user_agent: navigator.userAgent.slice(0, 200), referrer: document.referrer.slice(0, 200) }).then(() => {});
+      supabase.from('page_visits').insert({ page: url, user_agent: navigator.userAgent.slice(0, 200), referrer: document.referrer.slice(0, 200) }).then(() => {}, () => {});
     } catch (e) { /* ignore */ }
     if (page !== 'admin') loadPublicData();
   };
@@ -444,6 +632,12 @@ export default function App() {
   }
 
   const renderPage = () => {
+    if (currentPage.startsWith('blogs/')) {
+      const slug = currentPage.slice('blogs/'.length);
+      if (slug) {
+        return <BlogPost slug={slug} onNavigate={navigate} />;
+      }
+    }
     switch (currentPage) {
       case 'home':
         return <Home onNavigate={navigate} settings={dbSettings} />;
@@ -464,7 +658,18 @@ export default function App() {
       case 'about':
         return <About onNavigate={navigate} settings={dbSettings} />;
       case 'contact':
-        return <ContactPage />;
+        return (
+          <ContactPage
+            dbSettings={dbSettings}
+            submitted={submitted}
+            formData={formData}
+            nameRef={nameRef}
+            emailRef={emailRef}
+            orgRef={orgRef}
+            messageRef={messageRef}
+            onSubmit={handleSubmit}
+          />
+        );
       default:
         return <Home onNavigate={navigate} settings={dbSettings} />;
     }
@@ -472,8 +677,8 @@ export default function App() {
 
   const NavBar = () => (
     <nav 
-      className="fixed left-0 right-0 z-40 bg-gradient-to-b from-white/90 to-white/30 shadow-sm py-1 font-custom transition-all duration-300 backdrop-blur-sm"
-      style={{ top: announcementDismissed ? '0px' : '44px' }}
+      className="fixed left-0 right-0 z-40 bg-white/95 shadow-sm py-1 font-custom transition-all duration-300 backdrop-blur-md"
+      style={{ top: showBanner ? '44px' : '0px' }}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between">
         <button onClick={() => handleNavClick({ label: 'Home', href: 'home', link_type: 'page' })} className="flex items-center gap-3">
@@ -557,8 +762,8 @@ export default function App() {
         <div 
           className="lg:hidden fixed left-0 right-0 overflow-y-auto bg-white shadow-2xl border-t border-gray-100 px-4 py-4 animate-fade-in-down"
           style={{ 
-            top: announcementDismissed ? '65px' : '109px',
-            maxHeight: announcementDismissed ? 'calc(100dvh - 65px)' : 'calc(100dvh - 109px)'
+            top: showBanner ? '109px' : '65px',
+            maxHeight: showBanner ? 'calc(100dvh - 109px)' : 'calc(100dvh - 65px)'
           }}
         >
           {/* Services section expanded in mobile */}
@@ -596,7 +801,7 @@ export default function App() {
   );
 
   const SocialRail = () => (
-    <div className="fixed right-3 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-3 sm:right-4 sm:gap-4">
+    <div className="fixed right-3 top-1/2 z-10 hidden md:flex -translate-y-1/2 flex-col gap-3 sm:right-4 sm:gap-4">
       {socialLinks.map(({ label, href, icon: Icon, className }) => (
         <a
           key={label}
@@ -613,195 +818,35 @@ export default function App() {
     </div>
   );
 
-  const ContactPage = () => (
-    <div className="min-h-screen bg-white font-sans pt-20">
-      <section className="relative py-14 sm:py-20 overflow-hidden">
-        <div className="absolute inset-0">
-          <img
-            src={dbSettings.contact_hero_image || "https://images.pexels.com/photos/3808517/pexels-photo-3808517.jpeg"}
-            alt="Contact"
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${NAVY}95, ${NAVY}85)` }} />
-        </div>
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 relative z-10">
-          <h1 className="text-4xl md:text-6xl font-bold text-white mb-4 drop-shadow-lg">
-            {dbSettings.contact_page_title || "Let's Start a"} <span style={{ color: GOLD }}>Conversation</span>
-          </h1>
-          <p className="text-blue-100 text-lg sm:text-xl max-w-3xl drop-shadow-md">
-            {dbSettings.contact_page_subtitle || 'Contact us today to discuss your training needs.'}
-          </p>
-        </div>
-      </section>
-
-      <section className="py-14 sm:py-24 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="grid lg:grid-cols-2 gap-10 lg:gap-16">
-            <div>
-              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-bold tracking-widest uppercase mb-6"
-                style={{ background: `${GOLD}22`, color: GOLD }}>
-                Get In Touch
-              </div>
-              <h2 className="text-3xl sm:text-4xl font-bold mb-6" style={{ color: NAVY }}>
-                We're Here<br />to Help
-              </h2>
-              <p className="text-gray-600 mb-10 leading-relaxed">
-                All training programmes are delivered in-house. Contact us to discuss scheduling,
-                customisation, and pricing for your organisation.
-              </p>
-
-              <div className="space-y-4">
-                {[
-                  { icon: Mail, label: 'Email Us', value: dbSettings.contact_email || 'info@enkaprime.com', href: `mailto:${dbSettings.contact_email || 'info@enkaprime.com'}` },
-                  { icon: Phone, label: 'Call Us', value: dbSettings.contact_phone || '0200 769 146', href: `tel:${(dbSettings.contact_phone || '0200769146').replace(/\s+/g, '')}` },
-                  { icon: MapPin, label: 'Location', value: dbSettings.contact_location || 'In-House — Nationwide Delivery', href: '#' },
-                ].map(({ icon: Icon, label, value, href }) => (
-                  <a
-                    key={label}
-                    href={href}
-                    className="flex items-center gap-4 p-4 rounded-xl hover:bg-gray-50 transition-colors group break-words"
-                  >
-                    <div className="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0"
-                      style={{ background: `${NAVY}08` }}>
-                      <Icon size={20} style={{ color: NAVY }} />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs text-gray-400 font-medium mb-0.5">{label}</div>
-                      <div className="font-semibold group-hover:underline text-sm" style={{ color: NAVY }}>{value}</div>
-                    </div>
-                  </a>
-                ))}
-              </div>
-            </div>
-
-            <div className="relative z-50">
-              {submitted ? (
-                <div className="h-full min-h-80 flex flex-col items-center justify-center text-center p-10 rounded-2xl"
-                  style={{ background: `${NAVY}05`, border: `1px solid ${GOLD}35` }}>
-                  <CheckCircle size={48} style={{ color: GOLD }} className="mb-4" />
-                  <h3 className="text-2xl font-bold mb-2" style={{ color: NAVY }}>Message Received</h3>
-                  <p className="text-gray-500">Thank you for reaching out. Our team will be in touch with you shortly.</p>
-                </div>
-              ) : (
-                <form onSubmit={handleSubmit} className="space-y-5">
-                  {[
-                    { name: 'name', label: 'Full Name', type: 'text', placeholder: 'Your full name', autoComplete: 'name' },
-                    { name: 'email', label: 'Email Address', type: 'email', placeholder: 'your@email.com', autoComplete: 'email' },
-                    { name: 'organization', label: 'Organisation', type: 'text', placeholder: 'Your organisation name', autoComplete: 'organization' },
-                  ].map(field => {
-                    const id = `contact-${field.name}`;
-                    return (
-                      <div key={field.name}>
-                        <label htmlFor={id} className="block text-sm font-semibold mb-2" style={{ color: NAVY }}>
-                          {field.label}
-                        </label>
-                        <input
-                          id={id}
-                          ref={field.name === 'name' ? nameRef : field.name === 'email' ? emailRef : orgRef}
-                          name={field.name}
-                          type={field.type}
-                          required
-                          autoComplete={field.autoComplete}
-                          placeholder={field.placeholder}
-                          defaultValue={formData[field.name as keyof typeof formData]}
-                          onKeyDown={e => e.stopPropagation()}
-                          onKeyUp={e => e.stopPropagation()}
-                          onInput={e => e.stopPropagation()}
-                          onMouseDown={e => e.stopPropagation()}
-                          onTouchStart={e => e.stopPropagation()}
-                          onFocus={e => e.stopPropagation()}
-                          className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-yellow-500 focus:ring-2 focus:ring-yellow-100 text-gray-800 bg-gray-50 placeholder-gray-400 transition-all"
-                        />
-                      </div>
-                    );
-                  })}
-                  <div>
-                    <label className="block text-sm font-semibold mb-2" style={{ color: NAVY }}>
-                      Training Interest / Message
-                    </label>
-                    <textarea
-                      id="contact-message"
-                      ref={messageRef}
-                      name="message"
-                      rows={4}
-                      required
-                      autoComplete="off"
-                      placeholder="Which programmes are you interested in? Any specific requirements?"
-                      defaultValue={formData.message}
-                      onKeyDown={e => e.stopPropagation()}
-                      onKeyUp={e => e.stopPropagation()}
-                      onInput={e => e.stopPropagation()}
-                      onMouseDown={e => e.stopPropagation()}
-                      onTouchStart={e => e.stopPropagation()}
-                      onFocus={e => e.stopPropagation()}
-                      className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-yellow-500 focus:ring-2 focus:ring-yellow-100 text-gray-800 bg-gray-50 placeholder-gray-400 resize-none transition-all"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="w-full py-4 font-bold text-base rounded-xl transition-all duration-200 hover:scale-[1.02] hover:shadow-lg text-white"
-                    style={{ background: NAVY }}
-                  >
-                    Send Enquiry
-                  </button>
-                </form>
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
-  );
-
   // Announcement bar component — style: dark gradient, "Click here" in gold, rest in white
   const AnnouncementBar = () => {
-    if (announcementDismissed) return null;
+    if (!showBanner) return null;
 
-    // Parse banner from settings, or use built-in default
-    let banner: any = {
-      is_active: true,
-      link_text: 'Click here',
-      text: 'to download the 2026 Enka Prime Training Calendar',
-      cta_link: '',
-      file_data: '',
-      file_name: '',
-    };
-    try {
-      const raw = dbSettings.download_banner;
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed) banner = parsed;
-      }
-    } catch (e) { /* use default */ }
-
-    if (!banner.is_active) return null;
-
-    const href = banner.file_data || banner.cta_link || null;
-    const fileName = banner.file_name || 'enkaprime-brochure';
-    const linkText = banner.link_text || 'Click here';
-    const restText = banner.text || 'to download the 2026 Enka Prime Training Calendar';
+    const href = bannerConfig.file_data || bannerConfig.cta_link || null;
+    const fileName = bannerConfig.file_name || 'enkaprime-brochure';
+    const linkText = bannerConfig.link_text || 'Click here';
+    const restText = bannerConfig.text || 'to download the 2026 Enka Prime Training Calendar';
 
     return (
       <div className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-4 sm:px-6 shadow-md animate-fade-in"
         style={{ height: '44px', background: 'linear-gradient(90deg, #0a1628 0%, #0F2044 60%, #1a3a6b 100%)' }}>
-        <div className="flex-1 flex items-center justify-center gap-1.5 text-sm">
+        <div className="flex-1 flex items-center justify-center gap-1.5 text-xs sm:text-sm min-w-0 truncate">
           {href ? (
             <>
               <a href={href}
-                download={banner.file_data ? fileName : undefined}
-                target={banner.file_data ? undefined : '_blank'}
+                download={bannerConfig.file_data ? fileName : undefined}
+                target={bannerConfig.file_data ? undefined : '_blank'}
                 rel="noopener noreferrer"
-                className="font-bold underline underline-offset-2 hover:opacity-80 transition-opacity"
+                className="font-bold underline underline-offset-2 hover:opacity-80 transition-opacity flex-shrink-0"
                 style={{ color: '#C9A84C' }}>
                 {linkText}
               </a>
-              <span className="text-white font-medium">{restText}</span>
+              <span className="text-white font-medium truncate">{restText}</span>
             </>
           ) : (
             <>
-              <span className="font-bold underline-offset-2" style={{ color: '#C9A84C' }}>{linkText}</span>
-              <span className="text-white font-medium">{restText}</span>
+              <span className="font-bold underline-offset-2 flex-shrink-0" style={{ color: '#C9A84C' }}>{linkText}</span>
+              <span className="text-white font-medium truncate">{restText}</span>
             </>
           )}
         </div>
@@ -820,7 +865,7 @@ export default function App() {
       <NavBar />
       <SocialRail />
       <div 
-        style={{ paddingTop: announcementDismissed ? '0px' : '44px' }} 
+        style={{ paddingTop: showBanner ? '44px' : '0px' }} 
         className="transition-all duration-300 flex flex-col min-h-screen"
       >
         <div className="flex-1">
@@ -836,6 +881,20 @@ export default function App() {
               <p className="text-gray-300 text-sm leading-relaxed mt-4 max-w-sm">
                 {footerDescription || 'Integrated professional solutions that strengthen systems, improve compliance, enhance accountability, and build organisational capacity for sustainable performance.'}
               </p>
+              <div className="flex md:hidden items-center gap-3 mt-5">
+                {socialLinks.map(({ label, href, icon: Icon, className }) => (
+                  <a
+                    key={label}
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={label}
+                    className={`flex h-9 w-9 items-center justify-center rounded-full text-white ${className}`}
+                  >
+                    <Icon size={17} />
+                  </a>
+                ))}
+              </div>
               {footerConfig.linkedin_url && (
                 <div className="mt-4">
                   <a

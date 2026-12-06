@@ -3,8 +3,11 @@ import {
   LayoutDashboard, Home, Info, Briefcase, GraduationCap, BookOpen,
   Phone, Settings, LogOut, Menu, X, Save, Plus, Trash2, Edit3,
   Image as ImageIcon, Users, Eye, CheckCircle, AlertCircle,
-  Mail, Clock, Download
+  Mail, Clock, Download, ExternalLink, Search, Globe
 } from 'lucide-react';
+import { DEFAULT_PROGRAMMES } from '../lib/defaults';
+import { FALLBACK_BLOGS, slugifyBlogTitle, getReadingTime, formatBlogDate, stripHtml } from '../lib/blogs';
+import RichTextEditor from '../components/RichTextEditor';
 
 const GOLD = '#C9A84C';
 const NAVY = '#0F2044';
@@ -114,35 +117,10 @@ const DEFAULT_SERVICES = [
   },
 ];
 
-const DEFAULT_BLOGS = [
-  { id: uid(), title: 'Why In-House Training Delivers Greater ROI', excerpt: 'Discover why customised in-house programmes produce measurable results.', content: 'Full article content here...', featured_image_url: 'https://images.pexels.com/photos/3769021/pexels-photo-3769021.jpeg', category: 'Training', slug: 'in-house-training-roi', is_published: true, published_at: '2026-06-10T08:00:00Z', sort_order: 1 },
-  { id: uid(), title: 'The Roadmap to Successful Records Digitalisation', excerpt: 'Critical steps to design secure, compliant digital workflows.', content: 'Full article content here...', featured_image_url: 'https://images.pexels.com/photos/7688336/pexels-photo-7688336.jpeg', category: 'Digital', slug: 'records-digitalisation-roadmap', is_published: true, published_at: '2026-06-01T10:00:00Z', sort_order: 2 },
-];
-
 const DEFAULT_TRAININGS = [
   { id: uid(), title: 'Advanced Records Management & Digitalisation', short_summary: 'Master the transition from physical to digital records.', synopsis: 'Covers EDMS configuration, metadata design, access controls, and audit compliance.', image_url: 'https://images.pexels.com/photos/7688336/pexels-photo-7688336.jpeg', category: 'Digital', duration: '3 Days', is_active: true, sort_order: 1 },
   { id: uid(), title: 'Executive Leadership & Corporate Governance', short_summary: 'Empower senior management with strategic tools.', synopsis: 'Strategic planning, ethical oversight, risk management, and succession planning.', image_url: 'https://images.pexels.com/photos/3184418/pexels-photo-3184418.jpeg', category: 'Leadership', duration: '3 Days', is_active: true, sort_order: 2 },
   { id: uid(), title: 'Customer Service Excellence', short_summary: 'Turn frontline staff into loyalty builders.', synopsis: 'EQ, active listening, complaint handling, and brand representation.', image_url: 'https://images.pexels.com/photos/3184298/pexels-photo-3184298.jpeg', category: 'Customer Service', duration: '2 Days', is_active: true, sort_order: 3 },
-];
-
-const DEFAULT_PROGRAMMES = [
-  { id: uid(), code: 'LMT 100', title: 'Leadership Fundamentals & Team Management', days: 3, category: 'Leadership', description: 'Core leadership skills for team leads and managers.', upcoming_date: 'June 10-12, 2026', is_active: true, is_featured: true },
-  { id: uid(), code: 'LMT 101', title: 'Strategic Leadership & Corporate Governance', days: 3, category: 'Leadership', description: 'Strategic thinking, governance and board advisory skills.', upcoming_date: 'July 8-10, 2026', is_active: true, is_featured: false },
-  { id: uid(), code: 'LMT 102', title: 'Supervisory Skills & People Management', days: 2, category: 'Leadership', description: 'Practical supervisory skills for frontline managers.', upcoming_date: 'June 17-19, 2026', is_active: true, is_featured: false },
-  { id: uid(), code: 'CST 200', title: 'Customer Service Excellence', days: 2, category: 'Customer Service', description: 'Active listening, complaint handling and service recovery.', upcoming_date: 'June 11-12, 2026', is_active: true, is_featured: true },
-  { id: uid(), code: 'CST 201', title: 'Professional Communication & Business Writing', days: 2, category: 'Customer Service', description: 'Clear, effective written and verbal business communication.', upcoming_date: 'June 15-16, 2026', is_active: true, is_featured: false },
-  { id: uid(), code: 'HSE 300', title: 'Workplace Health, Safety & Environment (Fundamentals)', days: 2, category: 'HSE', description: 'Core HSE principles, hazard identification and incident reporting.', upcoming_date: 'June 8-9, 2026', is_active: true, is_featured: true },
-  { id: uid(), code: 'HSE 301', title: 'ISO 45001 — Occupational Health & Safety Lead Implementer', days: 3, category: 'HSE', description: 'Design and maintain OHS management systems to ISO 45001.', upcoming_date: 'July 15-17, 2026', is_active: true, is_featured: false },
-  { id: uid(), code: 'HSE 303', title: 'Risk Assessment & Permit to Work Systems', days: 2, category: 'HSE', description: 'Hazard identification, risk matrices and PTW procedures.', upcoming_date: 'June 15-16, 2026', is_active: true, is_featured: false },
-  { id: uid(), code: 'AFT 400', title: 'Finance for Non-Finance Managers', days: 3, category: 'Finance', description: 'Read financial statements, manage budgets and track KPIs.', upcoming_date: 'June 10-12, 2026', is_active: true, is_featured: true },
-  { id: uid(), code: 'AFT 401', title: 'Budget Preparation & Cost Control', days: 2, category: 'Finance', description: 'Build and manage departmental budgets with confidence.', upcoming_date: 'July 13-14, 2026', is_active: true, is_featured: false },
-  { id: uid(), code: 'AFT 402', title: 'Procurement & Supply Chain Management', days: 3, category: 'Finance', description: 'Procurement best practices, supplier management and contract fundamentals.', upcoming_date: 'June 24-26, 2026', is_active: true, is_featured: false },
-  { id: uid(), code: 'DDT 500', title: 'Advanced Records Management & Digitalisation', days: 3, category: 'Digital', description: 'EDMS configuration, metadata design and document workflow automation.', upcoming_date: 'June 15-17, 2026', is_active: true, is_featured: true },
-  { id: uid(), code: 'DDT 501', title: 'Asset Verification & Register Development', days: 2, category: 'Digital', description: 'Physical asset counting, QR/barcode tagging and register build.', upcoming_date: 'June 22-24, 2026', is_active: true, is_featured: false },
-  { id: uid(), code: 'DDT 502', title: 'ISO 9001:2015 QMS Lead Implementer', days: 5, category: 'Digital', description: 'Full QMS design, internal audit and certification readiness.', upcoming_date: 'June 23-27, 2026', is_active: true, is_featured: false },
-  { id: uid(), code: 'GEN 600', title: 'Report Writing & Business Communication', days: 3, category: 'General', description: 'Structured report formats, executive summaries and professional writing.', upcoming_date: 'June 17-19, 2026', is_active: true, is_featured: false },
-  { id: uid(), code: 'GEN 601', title: 'Time Management & Personal Effectiveness', days: 2, category: 'General', description: 'Prioritisation, delegation and high-performance work habits.', upcoming_date: 'June 22-23, 2026', is_active: true, is_featured: false },
-  { id: uid(), code: 'GEN 602', title: 'Project Management Fundamentals', days: 3, category: 'General', description: 'Project planning, monitoring, risk management and closeout.', upcoming_date: 'June 25-27, 2026', is_active: true, is_featured: false },
 ];
 
 // ── sub-components ────────────────────────────────────────────────────────────
@@ -259,7 +237,7 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
     ...DEFAULT_SETTINGS, ...ls.get('local_settings_map', {}),
   }));
   const [services, setServices] = useState<any[]>(() => ls.get('local_services', DEFAULT_SERVICES));
-  const [blogs, setBlogs] = useState<any[]>(() => ls.get('local_blogs_cms', DEFAULT_BLOGS));
+  const [blogs, setBlogs] = useState<any[]>(() => ls.get('local_blogs_cms', ls.get('local_blogs', FALLBACK_BLOGS)));
   const [trainings, setTrainings] = useState<any[]>(() => ls.get('local_trainings', DEFAULT_TRAININGS));
   const [contacts] = useState<any[]>(() => ls.get('local_contacts', []));
   const [visitors, setVisitors] = useState<any[]>(() => ls.get('local_visitors', []));
@@ -376,23 +354,23 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
       </aside>
 
       {/* Main */}
-      <main className="flex-1 ml-16 flex flex-col min-h-screen">
-        <header className="h-16 bg-white border-b border-gray-100 flex items-center justify-between px-6 sticky top-0 z-30">
-          <h1 className="font-bold text-lg" style={{ color: NAVY }}>{TABS.find(t => t.id === tab)?.label}</h1>
+      <main className="flex-1 ml-16 flex flex-col min-h-screen min-w-0">
+        <header className="h-16 bg-white border-b border-gray-100 flex items-center justify-between px-4 sm:px-6 sticky top-0 z-30">
+          <h1 className="font-bold text-base sm:text-lg truncate" style={{ color: NAVY }}>{TABS.find(t => t.id === tab)?.label}</h1>
           <button onClick={() => onNavigate('home')}
-            className="flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors" style={{ color: NAVY }}>
-            <Eye size={16} /> Preview Site
+            className="flex items-center gap-2 text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors flex-shrink-0" style={{ color: NAVY }}>
+            <Eye size={16} /> <span className="hidden sm:inline">Preview Site</span>
           </button>
         </header>
 
-        <div className="flex-1 p-6 overflow-y-auto">
+        <div className="flex-1 p-4 sm:p-6 overflow-y-auto">
           {tab === 'dashboard' && <DashboardTab services={services} blogs={blogs} trainings={trainings} contacts={contacts} visitors={visitors} setTab={setTab} />}
           {tab === 'home' && <HomeTab settings={settings} saveSettings={saveSettings} />}
           {tab === 'about' && <AboutTab settings={settings} saveSettings={saveSettings} />}
           {tab === 'services' && <ServicesTab services={services} saveServices={saveServices} showToast={showToast} />}
           {tab === 'trainings' && <TrainingsTab trainings={trainings} saveTrainings={saveTrainings} showToast={showToast} />}
           {tab === 'programmes' && <ProgrammesTab programmes={programmes} saveProgrammes={saveProgrammes} showToast={showToast} />}
-          {tab === 'blogs' && <BlogsTab blogs={blogs} saveBlogs={saveBlogs} showToast={showToast} />}
+          {tab === 'blogs' && <BlogsTab blogs={blogs} saveBlogs={saveBlogs} showToast={showToast} onNavigate={onNavigate} />}
           {tab === 'contact' && <ContactTab settings={settings} saveSettings={saveSettings} contacts={contacts} />}
           {tab === 'banner' && <BannerTab settings={settings} saveSettings={saveSettings} />}
           {tab === 'visitors' && <VisitorsTab visitors={visitors} contacts={contacts} />}
@@ -739,91 +717,432 @@ function TrainingsTab({ trainings, saveTrainings, showToast }: any) {
 }
 
 // ── BLOGS TAB ─────────────────────────────────────────────────────────────────
-function BlogsTab({ blogs, saveBlogs, showToast }: any) {
+function BlogsTab({ blogs, saveBlogs, showToast, onNavigate }: any) {
   const [editing, setEditing] = useState<any | null>(null);
   const [form, setForm] = useState<any>({});
-
-  const openEdit = (b: any) => { setEditing(b); setForm({ ...b }); };
-  const openNew = () => {
-    const n = { id: uid(), title: '', excerpt: '', content: '', featured_image_url: '', category: 'General', slug: '', is_published: false, published_at: new Date().toISOString(), sort_order: blogs.length + 1 };
-    setEditing(n); setForm(n);
-  };
-
-  const handleSave = () => {
-    if (!form.slug) form.slug = form.title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    const updated = blogs.find((b: any) => b.id === form.id)
-      ? blogs.map((b: any) => b.id === form.id ? form : b)
-      : [...blogs, form];
-    saveBlogs(updated);
-    setEditing(null);
-    showToast('Blog saved');
-  };
-
-  const handleDelete = (id: string) => {
-    if (!confirm('Delete?')) return;
-    saveBlogs(blogs.filter((b: any) => b.id !== id));
-    showToast('Deleted');
-  };
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft'>('all');
 
   const CATS = ['Training', 'Leadership', 'Compliance', 'Digital', 'Services', 'General'];
 
-  if (editing) return (
-    <div className="max-w-2xl space-y-5">
-      <button onClick={() => setEditing(null)} className="text-sm font-semibold text-gray-500 hover:text-gray-800">← Back to Blogs</button>
-      <h2 className="text-xl font-bold" style={{ color: NAVY }}>Edit Blog Article</h2>
-      <Section title="">
-        <ImageUpload label="Featured Image" value={form.featured_image_url || ''} onChange={v => setForm((f: any) => ({ ...f, featured_image_url: v }))} />
-        <Field label="Title" value={form.title || ''} onChange={v => setForm((f: any) => ({ ...f, title: v }))} />
-        <Field label="URL Slug" value={form.slug || ''} onChange={v => setForm((f: any) => ({ ...f, slug: v }))} />
-        <div className="space-y-1.5">
-          <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider">Category</label>
-          <select value={form.category || 'General'} onChange={e => setForm((f: any) => ({ ...f, category: e.target.value }))}
-            className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 focus:outline-none focus:border-yellow-400 bg-white text-gray-800">
-            {CATS.map(c => <option key={c}>{c}</option>)}
-          </select>
-        </div>
-        <Field label="Excerpt (short summary)" value={form.excerpt || ''} onChange={v => setForm((f: any) => ({ ...f, excerpt: v }))} multiline rows={3} />
-        <Field label="Full Article Content" value={form.content || ''} onChange={v => setForm((f: any) => ({ ...f, content: v }))} multiline rows={12} />
-        <label className="flex items-center gap-2 text-sm font-semibold text-gray-600 cursor-pointer">
-          <input type="checkbox" checked={form.is_published} onChange={e => setForm((f: any) => ({ ...f, is_published: e.target.checked }))} className="w-4 h-4 accent-yellow-500" />
-          Published (visible on site)
-        </label>
-      </Section>
-      <div className="flex gap-3">
-        <button onClick={handleSave} className="px-6 py-2.5 rounded-xl text-white font-bold" style={{ background: NAVY }}>Save</button>
-        <button onClick={() => setEditing(null)} className="px-6 py-2.5 rounded-xl border border-gray-200 text-gray-600 font-bold">Cancel</button>
-      </div>
-    </div>
-  );
+  const openEdit = (b: any) => {
+    setEditing(b);
+    setForm({ ...b });
+    setSlugTouched(Boolean(b.slug));
+  };
 
-  return (
-    <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <h2 className="text-xl font-bold" style={{ color: NAVY }}>Blog Articles ({blogs.length})</h2>
-        <button onClick={openNew} className="flex items-center gap-2 px-4 py-2 rounded-xl text-white text-sm font-bold" style={{ background: NAVY }}>
-          <Plus size={16} /> New Article
-        </button>
-      </div>
-      {blogs.map((b: any) => (
-        <div key={b.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex gap-4 items-center">
-          <div className="w-16 h-16 rounded-xl overflow-hidden flex-shrink-0 bg-gray-100">
-            {b.featured_image_url && <img src={b.featured_image_url} alt={b.title} className="w-full h-full object-cover" />}
+  const openNew = () => {
+    const n = {
+      id: uid(),
+      title: '',
+      excerpt: '',
+      content: '',
+      featured_image_url: '',
+      category: 'Training',
+      slug: '',
+      is_published: true,
+      published_at: new Date().toISOString(),
+      sort_order: blogs.length + 1,
+    };
+    setEditing(n);
+    setForm(n);
+    setSlugTouched(false);
+  };
+
+  const handleTitleChange = (title: string) => {
+    setForm((f: any) => ({
+      ...f,
+      title,
+      slug: slugTouched ? f.slug : slugifyBlogTitle(title),
+    }));
+  };
+
+  const handleSave = (publishOverride?: boolean) => {
+    const title = (form.title || '').trim();
+    if (!title) {
+      showToast('Please enter an article title', 'error');
+      return;
+    }
+
+    const baseSlug = slugifyBlogTitle(form.slug || title) || `post-${form.id}`;
+    // Ensure unique slug across other posts
+    let uniqueSlug = baseSlug;
+    let counter = 2;
+    while (blogs.some((b: any) => b.id !== form.id && (b.slug || '').toLowerCase() === uniqueSlug.toLowerCase())) {
+      uniqueSlug = `${baseSlug}-${counter}`;
+      counter += 1;
+    }
+
+    const nextIsPublished = typeof publishOverride === 'boolean' ? publishOverride : Boolean(form.is_published);
+    const plainContent = stripHtml(form.content || '');
+    const autoExcerpt =
+      (form.excerpt || '').trim() ||
+      (plainContent ? `${plainContent.slice(0, 160)}${plainContent.length > 160 ? '...' : ''}` : '');
+
+    const nextPost = {
+      ...form,
+      title,
+      slug: uniqueSlug,
+      excerpt: autoExcerpt,
+      is_published: nextIsPublished,
+      published_at: form.published_at || new Date().toISOString(),
+    };
+
+    const exists = blogs.some((b: any) => b.id === nextPost.id);
+    const updated = exists
+      ? blogs.map((b: any) => (b.id === nextPost.id ? nextPost : b))
+      : [nextPost, ...blogs];
+
+    saveBlogs(updated);
+    setEditing(null);
+    showToast(nextIsPublished ? 'Article published' : 'Draft saved');
+  };
+
+  const handleDelete = (id: string) => {
+    if (!confirm('Delete this article?')) return;
+    saveBlogs(blogs.filter((b: any) => b.id !== id));
+    showToast('Article deleted');
+  };
+
+  const togglePublish = (b: any) => {
+    const nextState = !b.is_published;
+    saveBlogs(blogs.map((item: any) => (item.id === b.id ? { ...item, is_published: nextState } : item)));
+    showToast(nextState ? 'Article published' : 'Moved to drafts');
+  };
+
+  if (editing) {
+    const isExisting = blogs.some((b: any) => b.id === form.id);
+    const previewSlug = slugifyBlogTitle(form.slug || form.title || '') || 'your-article-slug';
+    const wordCount = stripHtml(form.content || '').split(/\s+/).filter(Boolean).length;
+    const readingMins = getReadingTime(form.content || '');
+    const dateInputVal = (() => {
+      try {
+        return new Date(form.published_at || Date.now()).toISOString().slice(0, 10);
+      } catch {
+        return new Date().toISOString().slice(0, 10);
+      }
+    })();
+
+    return (
+      <div className="max-w-4xl space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setEditing(null)}
+            className="text-sm font-semibold text-gray-500 hover:text-gray-800"
+          >
+            ← Back to Articles
+          </button>
+          {isExisting && form.is_published && form.slug && (
+            <button
+              type="button"
+              onClick={() => onNavigate(`blogs/${form.slug}`)}
+              className="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 transition-colors"
+              style={{ color: NAVY }}
+            >
+              <ExternalLink size={14} /> View Live Page
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-bold" style={{ color: NAVY }}>
+              {isExisting ? 'Edit Article' : 'Write New Article'}
+            </h2>
+            <p className="text-xs text-gray-400 mt-0.5">
+              {wordCount} words · ~{readingMins} min read
+            </p>
           </div>
-          <div className="flex-1 min-w-0">
-            <div className="font-bold text-gray-800">{b.title}</div>
-            <div className="flex gap-2 mt-1">
-              <span className="text-[10px] px-2 py-0.5 rounded bg-blue-50 text-blue-600 font-bold">{b.category}</span>
-              <span className={`text-[10px] px-2 py-0.5 rounded font-bold ${b.is_published ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
-                {b.is_published ? 'Published' : 'Draft'}
+          <span
+            className={`text-xs px-3 py-1 rounded-full font-bold ${
+              form.is_published ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
+            }`}
+          >
+            {form.is_published ? 'Published' : 'Draft'}
+          </span>
+        </div>
+
+        {/* Title, Slug & Metadata */}
+        <Section title="Article Details">
+          <Field
+            label="Headline / Title"
+            value={form.title || ''}
+            onChange={handleTitleChange}
+          />
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider">
+                URL Slug
+              </label>
+              <span className="inline-flex items-center gap-1 text-[11px] text-gray-400">
+                <Globe size={11} /> /blogs/{previewSlug}
               </span>
             </div>
+            <input
+              type="text"
+              value={form.slug || ''}
+              onChange={(e) => {
+                setSlugTouched(true);
+                setForm((f: any) => ({ ...f, slug: e.target.value }));
+              }}
+              placeholder="e.g. building-a-leadership-pipeline"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 bg-white text-gray-800"
+            />
           </div>
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <button onClick={() => openEdit(b)} className="p-2 rounded-lg hover:bg-gray-100"><Edit3 size={15} className="text-gray-500" /></button>
-            <button onClick={() => handleDelete(b.id)} className="p-2 rounded-lg hover:bg-red-50"><Trash2 size={15} className="text-red-400" /></button>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider">Category</label>
+              <select
+                value={form.category || 'General'}
+                onChange={(e) => setForm((f: any) => ({ ...f, category: e.target.value }))}
+                className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 focus:outline-none focus:border-yellow-400 bg-white text-gray-800"
+              >
+                {CATS.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider">Publish Date</label>
+              <input
+                type="date"
+                value={dateInputVal}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val) {
+                    setForm((f: any) => ({ ...f, published_at: new Date(`${val}T09:00:00Z`).toISOString() }));
+                  }
+                }}
+                className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 focus:outline-none focus:border-yellow-400 bg-white text-gray-800"
+              />
+            </div>
+          </div>
+
+          <Field
+            label="Excerpt (short summary shown on cards & article intro)"
+            value={form.excerpt || ''}
+            onChange={(v) => setForm((f: any) => ({ ...f, excerpt: v }))}
+            multiline
+            rows={3}
+          />
+        </Section>
+
+        {/* Featured Image */}
+        <Section title="Featured Image">
+          <ImageUpload
+            label="Upload Cover Image"
+            value={form.featured_image_url || ''}
+            onChange={(v) => setForm((f: any) => ({ ...f, featured_image_url: v }))}
+          />
+          <Field
+            label="Or Paste Image URL"
+            value={form.featured_image_url || ''}
+            onChange={(v) => setForm((f: any) => ({ ...f, featured_image_url: v }))}
+          />
+        </Section>
+
+        {/* Rich Text Editor */}
+        <Section title="Article Content (Rich Text Editor)">
+          <RichTextEditor
+            value={form.content || ''}
+            onChange={(html) => setForm((f: any) => ({ ...f, content: html }))}
+            placeholder="Start writing your article... Use the toolbar above for headings, bold text, bullet points, quotes, and links."
+          />
+        </Section>
+
+        {/* Publish Actions */}
+        <div className="sticky bottom-0 bg-white border border-gray-100 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
+          <label className="flex items-center gap-2.5 text-sm font-semibold text-gray-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(form.is_published)}
+              onChange={(e) => setForm((f: any) => ({ ...f, is_published: e.target.checked }))}
+              className="w-4 h-4 accent-yellow-500"
+            />
+            Publish immediately on website
+          </label>
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="px-4 py-2.5 rounded-xl border border-gray-200 text-gray-600 text-sm font-bold hover:bg-gray-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSave(false)}
+              className="px-4 py-2.5 rounded-xl border border-gray-200 text-gray-800 text-sm font-bold hover:bg-gray-50"
+            >
+              Save Draft
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSave(true)}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-sm font-bold shadow-md hover:opacity-90"
+              style={{ background: NAVY }}
+            >
+              <Save size={15} /> {form.is_published ? 'Save & Publish' : 'Publish Article'}
+            </button>
           </div>
         </div>
-      ))}
+      </div>
+    );
+  }
+
+  const publishedCount = blogs.filter((b: any) => b.is_published).length;
+  const draftCount = blogs.length - publishedCount;
+  const filteredBlogs = blogs.filter((b: any) => {
+    const matchesStatus =
+      statusFilter === 'all' ||
+      (statusFilter === 'published' && b.is_published) ||
+      (statusFilter === 'draft' && !b.is_published);
+    const q = search.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      (b.title || '').toLowerCase().includes(q) ||
+      (b.category || '').toLowerCase().includes(q) ||
+      (b.slug || '').toLowerCase().includes(q);
+    return matchesStatus && matchesSearch;
+  });
+
+  return (
+    <div className="space-y-5 max-w-5xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold" style={{ color: NAVY }}>
+            Blog Articles ({blogs.length})
+          </h2>
+          <p className="text-xs text-gray-400 mt-0.5">
+            {publishedCount} published · {draftCount} drafts — each post opens at its own <code className="text-gray-600">/blogs/slug</code> URL
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openNew}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-white text-sm font-bold shadow-sm hover:opacity-90"
+          style={{ background: NAVY }}
+        >
+          <Plus size={16} /> Write New Article
+        </button>
+      </div>
+
+      {/* Filter & Search Bar */}
+      <div className="bg-white rounded-2xl border border-gray-100 p-3 sm:p-4 flex flex-col sm:flex-row gap-3 sm:items-center justify-between shadow-sm">
+        <div className="relative flex-1">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search articles by title, category, or slug..."
+            className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-gray-200 focus:outline-none focus:border-yellow-400 bg-gray-50 text-gray-800"
+          />
+        </div>
+        <div className="flex gap-1.5 flex-wrap">
+          {(['all', 'published', 'draft'] as const).map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className="px-3 py-1.5 rounded-lg text-xs font-bold capitalize transition-colors"
+              style={
+                statusFilter === st
+                  ? { background: NAVY, color: 'white' }
+                  : { background: '#f3f4f6', color: '#4b5563' }
+              }
+            >
+              {st}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Articles List */}
+      {filteredBlogs.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-dashed border-gray-200 p-10 text-center text-gray-400 text-sm">
+          No matching blog articles found.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filteredBlogs.map((b: any) => (
+            <div
+              key={b.id}
+              className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 flex flex-col sm:flex-row gap-4 sm:items-center"
+            >
+              <div className="w-full sm:w-20 h-36 sm:h-16 rounded-xl overflow-hidden flex-shrink-0 bg-gray-100">
+                {b.featured_image_url ? (
+                  <img src={b.featured_image_url} alt={b.title} className="w-full h-full object-cover" />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-gray-300">
+                    <BookOpen size={22} />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex-1 min-w-0">
+                <div className="font-bold text-gray-800 text-sm sm:text-base leading-snug">{b.title}</div>
+                <div className="text-[11px] text-gray-400 mt-0.5 truncate">/blogs/{b.slug}</div>
+                <div className="flex flex-wrap items-center gap-2 mt-2">
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-blue-50 text-blue-600 font-bold">
+                    {b.category || 'General'}
+                  </span>
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded font-bold ${
+                      b.is_published ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
+                    }`}
+                  >
+                    {b.is_published ? 'Published' : 'Draft'}
+                  </span>
+                  <span className="text-[10px] text-gray-400">
+                    {formatBlogDate(b.published_at)} · {getReadingTime(b.content || '')} min read
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-100 justify-end">
+                <button
+                  type="button"
+                  onClick={() => togglePublish(b)}
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-bold border border-gray-200 hover:bg-gray-50 text-gray-600"
+                >
+                  {b.is_published ? 'Unpublish' : 'Publish'}
+                </button>
+                {b.is_published && b.slug && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(`blogs/${b.slug}`)}
+                    title="View Live Article"
+                    className="p-2 rounded-lg hover:bg-blue-50 text-blue-600"
+                  >
+                    <ExternalLink size={15} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => openEdit(b)}
+                  title="Edit Article"
+                  className="p-2 rounded-lg hover:bg-gray-100"
+                >
+                  <Edit3 size={15} className="text-gray-500" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(b.id)}
+                  title="Delete Article"
+                  className="p-2 rounded-lg hover:bg-red-50"
+                >
+                  <Trash2 size={15} className="text-red-400" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

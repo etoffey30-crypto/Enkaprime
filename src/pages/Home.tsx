@@ -120,11 +120,14 @@ export default function Home({ onNavigate, settings }: HomeProps) {
 
   // Auto-advance slider every 5 seconds
   useEffect(() => {
+    if (HERO_SLIDES.length <= 1) return;
     const t = setInterval(() => {
       setActiveSlide(prev => (prev + 1) % HERO_SLIDES.length);
     }, 5000);
     return () => clearInterval(t);
-  }, []);
+  }, [HERO_SLIDES.length]);
+
+  const safeActiveSlide = HERO_SLIDES.length > 0 ? activeSlide % HERO_SLIDES.length : 0;
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -181,15 +184,15 @@ export default function Home({ onNavigate, settings }: HomeProps) {
       <div className="absolute inset-0">
         {HERO_SLIDES.map((src, i) => (
           <div
-            key={src}
+            key={`${src}-${i}`}
             className="absolute inset-0"
             style={{
               backgroundImage: `url(${src})`,
               backgroundSize: 'cover',
               backgroundPosition: 'center',
-              opacity: i === activeSlide ? 1 : 0,
+              opacity: i === safeActiveSlide ? 1 : 0,
               transition: 'opacity 1s ease-in-out',
-              zIndex: i === activeSlide ? 1 : 0,
+              zIndex: i === safeActiveSlide ? 1 : 0,
             }}
           />
         ))}
@@ -299,10 +302,10 @@ export default function Home({ onNavigate, settings }: HomeProps) {
             onClick={() => setActiveSlide(i)}
             aria-label={`Slide ${i + 1}`}
             style={{
-              width: i === activeSlide ? '28px' : '8px',
+              width: i === safeActiveSlide ? '28px' : '8px',
               height: '8px',
               borderRadius: '9999px',
-              background: i === activeSlide ? '#C9A84C' : 'rgba(255,255,255,0.5)',
+              background: i === safeActiveSlide ? '#C9A84C' : 'rgba(255,255,255,0.5)',
               border: 'none',
               cursor: 'pointer',
               transition: 'all 0.3s ease',
@@ -537,7 +540,12 @@ export default function Home({ onNavigate, settings }: HomeProps) {
                     </div>
  
                     <button
-                      onClick={() => onNavigate('services')}
+                      onClick={() => {
+                        const slug = service.slug;
+                        if (slug === 'training') onNavigate('training');
+                        else if (slug === 'records' || slug === 'asset' || slug === 'iso') onNavigate(`service-${slug}`);
+                        else onNavigate('services');
+                      }}
                       className="flex items-center gap-1 text-xs font-bold text-custom-secondary mt-2 hover:gap-2 transition-all"
                     >
                       Learn More <ArrowRight size={14} />

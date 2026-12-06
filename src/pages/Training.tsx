@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { ArrowRight, ChevronLeft, Filter, GraduationCap, Star, Clock, Calendar, BookOpen, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { DEFAULT_PROGRAMMES } from '../lib/defaults';
 
 const GOLD = '#C9A84C';
 const NAVY = '#0F2044';
@@ -72,28 +73,37 @@ export default function Training({ onNavigate }: TrainingProps) {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      // Load training courses
+      // Load training courses (localStorage first, then Supabase, then built-in fallback)
       const localTrainings = localStorage.getItem('local_trainings');
       if (localTrainings) {
         const parsed = JSON.parse(localTrainings);
-        setTrainings(parsed.filter((t: any) => t.is_active));
+        setTrainings(parsed.filter((t: any) => t.is_active !== false));
       } else {
-        const trainRes = await supabase.from('trainings').select('*').eq('is_active', true).order('sort_order');
-        setTrainings(trainRes.data && trainRes.data.length > 0 ? trainRes.data : FALLBACK_TRAININGS);
+        try {
+          const trainRes = await supabase.from('trainings').select('*').eq('is_active', true).order('sort_order');
+          setTrainings(trainRes.data && trainRes.data.length > 0 ? trainRes.data : FALLBACK_TRAININGS);
+        } catch {
+          setTrainings(FALLBACK_TRAININGS);
+        }
       }
 
-      // Load programmes — localStorage first (admin-managed)
+      // Load programmes (localStorage first, then Supabase, then built-in fallback)
       const localProgs = localStorage.getItem('local_programmes');
       if (localProgs) {
         const parsed = JSON.parse(localProgs);
         setProgrammes(parsed.filter((p: any) => p.is_active !== false));
       } else {
-        const progRes = await supabase.from('programmes').select('*').eq('is_active', true).order('category, code');
-        if (progRes.data && progRes.data.length > 0) setProgrammes(progRes.data);
+        try {
+          const progRes = await supabase.from('programmes').select('*').eq('is_active', true).order('category').order('code');
+          setProgrammes(progRes.data && progRes.data.length > 0 ? progRes.data : DEFAULT_PROGRAMMES);
+        } catch {
+          setProgrammes(DEFAULT_PROGRAMMES);
+        }
       }
     } catch (e) {
       console.error('Failed to load training data, using fallbacks:', e);
       setTrainings(FALLBACK_TRAININGS);
+      setProgrammes(DEFAULT_PROGRAMMES);
     } finally {
       setLoading(false);
     }
@@ -284,7 +294,7 @@ export default function Training({ onNavigate }: TrainingProps) {
                     {item.title}
                   </h3>
                   <p className="text-gray-500 text-xs sm:text-sm leading-relaxed flex-1 mb-6 line-clamp-3">
-                    {item.short_summary || item.synopsis.slice(0, 120) + '...'}
+                    {item.short_summary || (item.synopsis ? `${item.synopsis.slice(0, 120)}...` : '')}
                   </p>
                   <button 
                     onClick={(e) => { e.stopPropagation(); setSelectedTraining(item); }}
