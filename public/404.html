@@ -13,9 +13,14 @@
         // Genuine missing static file — don't redirect
         document.write('<p style="font-family:sans-serif;text-align:center;margin-top:20vh">File not found.</p>');
       } else {
-        // SPA route — save to sessionStorage and redirect to root
-        sessionStorage.setItem('spa_redirect', path + window.location.search + window.location.hash);
-        window.location.replace('/');
+        // SPA route — save to sessionStorage and redirect to root (with query fallback)
+        var target = path + window.location.search + window.location.hash;
+        try {
+          sessionStorage.setItem('spa_redirect', target);
+          window.location.replace('/');
+        } catch (e) {
+          window.location.replace('/?p=' + encodeURIComponent(target));
+        }
       }
     </script>
   </head>

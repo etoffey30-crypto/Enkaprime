@@ -23,8 +23,17 @@
     <script>
       // Restore SPA path after 404 redirect
       (function() {
-        var r = sessionStorage.getItem('spa_redirect');
-        if (r) { sessionStorage.removeItem('spa_redirect'); window.history.replaceState(null,'',r); }
+        var r = null;
+        try {
+          r = sessionStorage.getItem('spa_redirect');
+          if (r) sessionStorage.removeItem('spa_redirect');
+        } catch (e) {}
+        if (!r && window.location.search) {
+          var params = new URLSearchParams(window.location.search);
+          var p = params.get('p');
+          if (p) r = p;
+        }
+        if (r) { window.history.replaceState(null,'',r); }
       })();
     </script>
   </head>

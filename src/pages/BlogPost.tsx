@@ -27,43 +27,51 @@ export default function BlogPost({ slug, onNavigate }: BlogPostProps) {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    findPublishedBlogBySlug(slug).then(({ article: found, all }) => {
-      if (!active) return;
-      setArticle(found);
-      if (found) {
-        const others = all.filter((b) => b.id !== found.id && b.slug !== found.slug);
-        const sameCategory = others.filter((b) => b.category === found.category);
-        const rest = others.filter((b) => b.category !== found.category);
-        setRelated([...sameCategory, ...rest].slice(0, 3));
+    const loadPost = () => {
+      setLoading(true);
+      findPublishedBlogBySlug(slug).then(({ article: found, all }) => {
+        if (!active) return;
+        setArticle(found);
+        if (found) {
+          const others = all.filter((b) => b.id !== found.id && b.slug !== found.slug);
+          const sameCategory = others.filter((b) => b.category === found.category);
+          const rest = others.filter((b) => b.category !== found.category);
+          setRelated([...sameCategory, ...rest].slice(0, 3));
 
-        // Update SEO title & Open Graph meta tags for this specific article
-        document.title = `${found.title} | Enka Prime Consulting`;
-        const setMeta = (key: string, value: string, isProp = false) => {
-          if (!value) return;
-          const selector = isProp ? `meta[property="${key}"]` : `meta[name="${key}"]`;
-          const el = document.head.querySelector(selector);
-          if (el) el.setAttribute('content', value);
-        };
-        setMeta('description', found.excerpt);
-        setMeta('og:title', found.title, true);
-        setMeta('og:description', found.excerpt, true);
-        setMeta('og:url', `https://enkaprime.com/blogs/${found.slug}`, true);
-        if (found.featured_image_url) {
-          setMeta('og:image', found.featured_image_url, true);
-          setMeta('twitter:image', found.featured_image_url);
+          // Update SEO title & Open Graph meta tags for this specific article
+          document.title = `${found.title} | Enka Prime Consulting`;
+          const setMeta = (key: string, value: string, isProp = false) => {
+            if (!value) return;
+            const selector = isProp ? `meta[property="${key}"]` : `meta[name="${key}"]`;
+            const el = document.head.querySelector(selector);
+            if (el) el.setAttribute('content', value);
+          };
+          setMeta('description', found.excerpt);
+          setMeta('og:title', found.title, true);
+          setMeta('og:description', found.excerpt, true);
+          setMeta('og:url', `https://enkaprime.com/blogs/${found.slug}`, true);
+          if (found.featured_image_url) {
+            setMeta('og:image', found.featured_image_url, true);
+            setMeta('twitter:image', found.featured_image_url);
+          }
+          setMeta('twitter:title', found.title);
+          setMeta('twitter:description', found.excerpt);
+          const canonical = document.querySelector('link[rel="canonical"]');
+          if (canonical) canonical.setAttribute('href', `https://enkaprime.com/blogs/${found.slug}`);
+        } else {
+          document.title = 'Article Not Found | Enka Prime Consulting';
         }
-        setMeta('twitter:title', found.title);
-        setMeta('twitter:description', found.excerpt);
-        const canonical = document.querySelector('link[rel="canonical"]');
-        if (canonical) canonical.setAttribute('href', `https://enkaprime.com/blogs/${found.slug}`);
-      } else {
-        document.title = 'Article Not Found | Enka Prime Consulting';
-      }
-      setLoading(false);
-    });
+        setLoading(false);
+      });
+    };
+
+    loadPost();
+    window.addEventListener('enka-blogs-updated', loadPost);
+    window.addEventListener('storage', loadPost);
     return () => {
       active = false;
+      window.removeEventListener('enka-blogs-updated', loadPost);
+      window.removeEventListener('storage', loadPost);
     };
   }, [slug]);
 

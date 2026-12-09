@@ -3,10 +3,24 @@ import {
   LayoutDashboard, Home, Info, Briefcase, GraduationCap, BookOpen,
   Phone, Settings, LogOut, Menu, X, Save, Plus, Trash2, Edit3,
   Image as ImageIcon, Users, Eye, CheckCircle, AlertCircle,
-  Mail, Clock, Download, ExternalLink, Search, Globe
+  Mail, Clock, Download, ExternalLink, Search, Globe, Database, RefreshCw
 } from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { uploadImageToStorage } from '../lib/storage';
 import { DEFAULT_PROGRAMMES } from '../lib/defaults';
-import { FALLBACK_BLOGS, slugifyBlogTitle, getReadingTime, formatBlogDate, stripHtml } from '../lib/blogs';
+import {
+  FALLBACK_BLOGS,
+  slugifyBlogTitle,
+  normalizeSlug,
+  isBlogPublished,
+  getReadingTime,
+  formatBlogDate,
+  stripHtml,
+  generateUuid,
+  fetchAllBlogsForAdmin,
+  upsertBlogToSupabase,
+  deleteBlogFromSupabase,
+} from '../lib/blogs';
 import RichTextEditor from '../components/RichTextEditor';
 
 const GOLD = '#C9A84C';
@@ -18,7 +32,15 @@ const ls = {
   get: (k: string, fallback: any = null) => {
     try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch { return fallback; }
   },
-  set: (k: string, v: any) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } },
+  set: (k: string, v: any): boolean => {
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+      return true;
+    } catch (err) {
+      console.error(`Failed to save "${k}" to localStorage:`, err);
+      return false;
+    }
+  },
 };
 
 function uid() { return Math.random().toString(36).slice(2, 10); }
@@ -32,7 +54,7 @@ function imgToDataUrl(file: File): Promise<string> {
       const img = new Image();
       img.onerror = () => res(raw);
       img.onload = () => {
-        const MAX = 1400;
+        const MAX = 1000;
         const scale = Math.min(1, MAX / Math.max(img.width, img.height));
         const w = Math.round(img.width * scale);
         const h = Math.round(img.height * scale);
@@ -40,7 +62,7 @@ function imgToDataUrl(file: File): Promise<string> {
         canvas.width = w; canvas.height = h;
         const ctx = canvas.getContext('2d')!;
         ctx.drawImage(img, 0, 0, w, h);
-        res(canvas.toDataURL('image/jpeg', 0.85));
+        res(canvas.toDataURL('image/jpeg', 0.78));
       };
       img.src = raw;
     };
@@ -134,14 +156,34 @@ function Toast({ msg, type }: { msg: string; type: 'success' | 'error' }) {
   );
 }
 
-function ImageUpload({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function ImageUpload({ label, value, onChange, useStorage = false }: { label: string; value: string; onChange: (v: string) => void; useStorage?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const handleFile = async (f: File) => {
+    setUploading(true);
+    try {
+      if (useStorage) {
+        try {
+          const publicUrl = await uploadImageToStorage(f, 'media', 'blogs');
+          onChange(publicUrl);
+          return;
+        } catch {
+          // Fall back to compressed data URL if storage bucket is unavailable
+        }
+      }
+      onChange(await imgToDataUrl(f));
+    } finally {
+      setUploading(false);
+    }
+  };
+
   return (
     <div className="space-y-2">
       <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider">{label}</label>
       <div className="flex gap-3 items-start">
         <div
-          onClick={() => ref.current?.click()}
+          onClick={() => !uploading && ref.current?.click()}
           className="w-24 h-16 rounded-lg border-2 border-dashed border-gray-200 flex items-center justify-center cursor-pointer hover:border-yellow-400 transition-colors overflow-hidden flex-shrink-0 bg-gray-50"
         >
           {value
@@ -149,10 +191,10 @@ function ImageUpload({ label, value, onChange }: { label: string; value: string;
             : <ImageIcon size={20} className="text-gray-300" />}
         </div>
         <div className="flex-1 space-y-1.5">
-          <button type="button" onClick={() => ref.current?.click()}
-            className="px-3 py-1.5 text-xs font-bold rounded-lg text-white"
+          <button type="button" disabled={uploading} onClick={() => ref.current?.click()}
+            className="px-3 py-1.5 text-xs font-bold rounded-lg text-white disabled:opacity-60"
             style={{ background: NAVY }}>
-            Upload Image
+            {uploading ? 'Uploading...' : 'Upload Image'}
           </button>
           {value && (
             <button type="button" onClick={() => onChange('')}
@@ -160,11 +202,11 @@ function ImageUpload({ label, value, onChange }: { label: string; value: string;
               Remove
             </button>
           )}
-          <p className="text-[10px] text-gray-400">JPG, PNG — auto-compressed</p>
+          <p className="text-[10px] text-gray-400">{useStorage ? 'Uploads to Supabase Storage (or compresses locally)' : 'JPG, PNG — auto-compressed'}</p>
         </div>
       </div>
       <input ref={ref} type="file" accept="image/*" className="hidden"
-        onChange={async e => { const f = e.target.files?.[0]; if (f) onChange(await imgToDataUrl(f)); }} />
+        onChange={async e => { const f = e.target.files?.[0]; if (f) await handleFile(f); }} />
     </div>
   );
 }
@@ -228,6 +270,7 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
   const [authed, setAuthed] = useState(false);
   const [pw, setPw] = useState('');
   const [pwErr, setPwErr] = useState('');
+  const [dbSession, setDbSession] = useState<any>(null);
   const [tab, setTab] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
@@ -243,24 +286,93 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
   const [visitors, setVisitors] = useState<any[]>(() => ls.get('local_visitors', []));
   const [programmes, setProgrammes] = useState<any[]>(() => ls.get('local_programmes', DEFAULT_PROGRAMMES));
 
-  const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
+  const showToast = useCallback((msg: string, type: 'success' | 'error' = 'success') => {
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 3000);
-  };
+    setTimeout(() => setToast(null), 3500);
+  }, []);
 
   const saveSettings = useCallback((updates: Record<string, string>) => {
     const next = { ...settings, ...updates };
     setSettings(next);
-    ls.set('local_settings_map', next);
+    const okMap = ls.set('local_settings_map', next);
     const arr = Object.entries(next).map(([k, v]) => ({ key: k, value: v }));
-    ls.set('local_settings', arr);
+    const okArr = ls.set('local_settings', arr);
+    if (!okMap || !okArr) {
+      showToast('Browser storage quota exceeded — could not save all settings locally.', 'error');
+      return;
+    }
     showToast('Changes saved');
-  }, [settings]);
+  }, [settings, showToast]);
 
   const saveServices = (s: any[]) => { setServices(s); ls.set('local_services', s); };
-  const saveBlogs = (b: any[]) => { setBlogs(b); ls.set('local_blogs_cms', b); ls.set('local_blogs', b); };
+  const saveBlogs = useCallback((b: any[]): boolean => {
+    setBlogs(b);
+    const okCms = ls.set('local_blogs_cms', b);
+    const okPub = ls.set('local_blogs', b);
+    // Keep track of slugs that are explicitly unpublished or removed locally
+    const hiddenSlugs = b
+      .filter((item) => !isBlogPublished(item) && item.slug)
+      .map((item) => normalizeSlug(item.slug));
+    const existingRemoved: string[] = ls.get('local_blogs_removed_slugs', []);
+    const activePublishedSlugs = new Set(
+      b.filter((item) => isBlogPublished(item) && item.slug).map((item) => normalizeSlug(item.slug))
+    );
+    const nextRemoved = Array.from(
+      new Set([
+        ...existingRemoved.filter((s) => !activePublishedSlugs.has(normalizeSlug(s))),
+        ...hiddenSlugs,
+      ])
+    );
+    ls.set('local_blogs_removed_slugs', nextRemoved);
+    window.dispatchEvent(new Event('enka-blogs-updated'));
+    return okCms && okPub;
+  }, []);
   const saveTrainings = (t: any[]) => { setTrainings(t); ls.set('local_trainings', t); };
   const saveProgrammes = (p: any[]) => { setProgrammes(p); ls.set('local_programmes', p); };
+
+  const refreshBlogsFromDb = useCallback(async () => {
+    const { blogs: dbRows } = await fetchAllBlogsForAdmin();
+    if (!dbRows || dbRows.length === 0) return;
+
+    const localRows: any[] = ls.get('local_blogs_cms', ls.get('local_blogs', []));
+    const mergedMap = new Map<string, any>();
+
+    // Seed with DB rows first, then keep any unsynced local-only rows (e.g. created offline)
+    for (const row of dbRows) {
+      const key = normalizeSlug(row.slug || row.id);
+      if (key) mergedMap.set(key, row);
+    }
+    for (const localRow of localRows) {
+      const key = normalizeSlug(localRow.slug || localRow.id);
+      if (key && !mergedMap.has(key)) {
+        mergedMap.set(key, localRow);
+      }
+    }
+
+    const merged = Array.from(mergedMap.values());
+    setBlogs(merged);
+    ls.set('local_blogs_cms', merged);
+    ls.set('local_blogs', merged);
+  }, []);
+
+  // Listen for Supabase Auth session
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setDbSession(data?.session || null);
+    }).catch(() => {});
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setDbSession(nextSession || null);
+    });
+    return () => {
+      try { sub.subscription.unsubscribe(); } catch { /* ignore */ }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (authed) {
+      refreshBlogsFromDb();
+    }
+  }, [authed, dbSession, refreshBlogsFromDb]);
 
   // track visitor on mount
   useEffect(() => {
@@ -370,7 +482,16 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
           {tab === 'services' && <ServicesTab services={services} saveServices={saveServices} showToast={showToast} />}
           {tab === 'trainings' && <TrainingsTab trainings={trainings} saveTrainings={saveTrainings} showToast={showToast} />}
           {tab === 'programmes' && <ProgrammesTab programmes={programmes} saveProgrammes={saveProgrammes} showToast={showToast} />}
-          {tab === 'blogs' && <BlogsTab blogs={blogs} saveBlogs={saveBlogs} showToast={showToast} onNavigate={onNavigate} />}
+          {tab === 'blogs' && (
+            <BlogsTab
+              blogs={blogs}
+              saveBlogs={saveBlogs}
+              showToast={showToast}
+              onNavigate={onNavigate}
+              dbSession={dbSession}
+              refreshBlogsFromDb={refreshBlogsFromDb}
+            />
+          )}
           {tab === 'contact' && <ContactTab settings={settings} saveSettings={saveSettings} contacts={contacts} />}
           {tab === 'banner' && <BannerTab settings={settings} saveSettings={saveSettings} />}
           {tab === 'visitors' && <VisitorsTab visitors={visitors} contacts={contacts} />}
@@ -717,14 +838,74 @@ function TrainingsTab({ trainings, saveTrainings, showToast }: any) {
 }
 
 // ── BLOGS TAB ─────────────────────────────────────────────────────────────────
-function BlogsTab({ blogs, saveBlogs, showToast, onNavigate }: any) {
+function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, refreshBlogsFromDb }: any) {
   const [editing, setEditing] = useState<any | null>(null);
   const [form, setForm] = useState<any>({});
   const [slugTouched, setSlugTouched] = useState(false);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft'>('all');
+  const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [showDbAuth, setShowDbAuth] = useState(false);
+  const [dbEmail, setDbEmail] = useState('');
+  const [dbPassword, setDbPassword] = useState('');
+  const [dbAuthBusy, setDbAuthBusy] = useState(false);
 
   const CATS = ['Training', 'Leadership', 'Compliance', 'Digital', 'Services', 'General'];
+  const isDbConnected = Boolean(dbSession?.user);
+
+  const handleDbSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDbAuthBusy(true);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email: dbEmail.trim(), password: dbPassword });
+      if (error) {
+        showToast(error.message, 'error');
+        return;
+      }
+      setShowDbAuth(false);
+      setDbPassword('');
+      await refreshBlogsFromDb();
+      showToast('Connected to live Supabase database');
+    } catch (err: any) {
+      showToast(err?.message || 'Could not sign in to Supabase', 'error');
+    } finally {
+      setDbAuthBusy(false);
+    }
+  };
+
+  const handleDbSignOut = async () => {
+    await supabase.auth.signOut();
+    showToast('Disconnected from Supabase Auth');
+  };
+
+  const handleSyncAllToDb = async () => {
+    if (!isDbConnected) {
+      setShowDbAuth(true);
+      showToast('Sign in to Supabase first to sync articles live', 'error');
+      return;
+    }
+    setSyncing(true);
+    let synced = 0;
+    let failed = 0;
+    const nextList = [...blogs];
+    for (let i = 0; i < nextList.length; i++) {
+      const { data, error } = await upsertBlogToSupabase(nextList[i]);
+      if (data && !error) {
+        nextList[i] = data;
+        synced += 1;
+      } else {
+        failed += 1;
+      }
+    }
+    saveBlogs(nextList);
+    setSyncing(false);
+    if (failed > 0) {
+      showToast(`Synced ${synced} articles (${failed} failed — check RLS/network)`, 'error');
+    } else {
+      showToast(`All ${synced} articles synced to live Supabase database`);
+    }
+  };
 
   const openEdit = (b: any) => {
     setEditing(b);
@@ -734,7 +915,7 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate }: any) {
 
   const openNew = () => {
     const n = {
-      id: uid(),
+      id: generateUuid(),
       title: '',
       excerpt: '',
       content: '',
@@ -758,7 +939,7 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate }: any) {
     }));
   };
 
-  const handleSave = (publishOverride?: boolean) => {
+  const handleSave = async (publishOverride?: boolean) => {
     const title = (form.title || '').trim();
     if (!title) {
       showToast('Please enter an article title', 'error');
@@ -769,7 +950,7 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate }: any) {
     // Ensure unique slug across other posts
     let uniqueSlug = baseSlug;
     let counter = 2;
-    while (blogs.some((b: any) => b.id !== form.id && (b.slug || '').toLowerCase() === uniqueSlug.toLowerCase())) {
+    while (blogs.some((b: any) => b.id !== form.id && normalizeSlug(b.slug || '') === normalizeSlug(uniqueSlug))) {
       uniqueSlug = `${baseSlug}-${counter}`;
       counter += 1;
     }
@@ -780,34 +961,89 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate }: any) {
       (form.excerpt || '').trim() ||
       (plainContent ? `${plainContent.slice(0, 160)}${plainContent.length > 160 ? '...' : ''}` : '');
 
-    const nextPost = {
+    let nextPost = {
       ...form,
       title,
-      slug: uniqueSlug,
+      slug: normalizeSlug(uniqueSlug),
       excerpt: autoExcerpt,
       is_published: nextIsPublished,
       published_at: form.published_at || new Date().toISOString(),
     };
 
-    const exists = blogs.some((b: any) => b.id === nextPost.id);
+    setSaving(true);
+    let dbSynced = false;
+    let dbErr = '';
+
+    if (isDbConnected) {
+      const { data, error } = await upsertBlogToSupabase(nextPost);
+      if (data && !error) {
+        nextPost = data;
+        dbSynced = true;
+      } else if (error) {
+        dbErr = error;
+      }
+    }
+
+    const exists = blogs.some((b: any) => b.id === nextPost.id || normalizeSlug(b.slug) === normalizeSlug(nextPost.slug));
     const updated = exists
-      ? blogs.map((b: any) => (b.id === nextPost.id ? nextPost : b))
+      ? blogs.map((b: any) => (b.id === nextPost.id || normalizeSlug(b.slug) === normalizeSlug(nextPost.slug) ? nextPost : b))
       : [nextPost, ...blogs];
 
-    saveBlogs(updated);
+    const localSaved = saveBlogs(updated);
+    setSaving(false);
+
+    if (!localSaved && !dbSynced) {
+      showToast('Storage quota exceeded! Please paste an image URL instead of uploading a large image, or connect Supabase.', 'error');
+      return;
+    }
+
     setEditing(null);
-    showToast(nextIsPublished ? 'Article published' : 'Draft saved');
+    if (dbSynced) {
+      showToast(nextIsPublished ? 'Article published to live database' : 'Draft saved to database');
+    } else if (dbErr) {
+      showToast(`Saved locally, but database sync failed: ${dbErr}`, 'error');
+    } else {
+      showToast(
+        nextIsPublished
+          ? 'Saved in this browser only (connect Supabase to publish live to all visitors)'
+          : 'Draft saved in this browser'
+      );
+    }
   };
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (b: any) => {
     if (!confirm('Delete this article?')) return;
-    saveBlogs(blogs.filter((b: any) => b.id !== id));
+    if (isDbConnected) {
+      const { error } = await deleteBlogFromSupabase(b);
+      if (error) {
+        showToast(`Database delete failed: ${error}`, 'error');
+        return;
+      }
+    }
+    const existingRemoved: string[] = ls.get('local_blogs_removed_slugs', []);
+    if (b.slug) {
+      ls.set('local_blogs_removed_slugs', Array.from(new Set([...existingRemoved, normalizeSlug(b.slug)])));
+    }
+    saveBlogs(blogs.filter((item: any) => item.id !== b.id));
     showToast('Article deleted');
   };
 
-  const togglePublish = (b: any) => {
-    const nextState = !b.is_published;
-    saveBlogs(blogs.map((item: any) => (item.id === b.id ? { ...item, is_published: nextState } : item)));
+  const togglePublish = async (b: any) => {
+    const nextState = !isBlogPublished(b);
+    let nextPost = { ...b, is_published: nextState };
+    if (isDbConnected) {
+      const { data, error } = await upsertBlogToSupabase(nextPost);
+      if (error) {
+        showToast(`Database update failed: ${error}`, 'error');
+        return;
+      }
+      if (data) nextPost = data;
+    }
+    const ok = saveBlogs(blogs.map((item: any) => (item.id === b.id ? nextPost : item)));
+    if (!ok && !isDbConnected) {
+      showToast('Browser storage full — could not save change locally.', 'error');
+      return;
+    }
     showToast(nextState ? 'Article published' : 'Moved to drafts');
   };
 
@@ -937,6 +1173,7 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate }: any) {
             label="Upload Cover Image"
             value={form.featured_image_url || ''}
             onChange={(v) => setForm((f: any) => ({ ...f, featured_image_url: v }))}
+            useStorage={isDbConnected}
           />
           <Field
             label="Or Paste Image URL"
@@ -975,18 +1212,20 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate }: any) {
             </button>
             <button
               type="button"
+              disabled={saving}
               onClick={() => handleSave(false)}
-              className="px-4 py-2.5 rounded-xl border border-gray-200 text-gray-800 text-sm font-bold hover:bg-gray-50"
+              className="px-4 py-2.5 rounded-xl border border-gray-200 text-gray-800 text-sm font-bold hover:bg-gray-50 disabled:opacity-60"
             >
               Save Draft
             </button>
             <button
               type="button"
+              disabled={saving}
               onClick={() => handleSave(true)}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-sm font-bold shadow-md hover:opacity-90"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-sm font-bold shadow-md hover:opacity-90 disabled:opacity-60"
               style={{ background: NAVY }}
             >
-              <Save size={15} /> {form.is_published ? 'Save & Publish' : 'Publish Article'}
+              <Save size={15} /> {saving ? 'Saving...' : form.is_published ? 'Save & Publish' : 'Publish Article'}
             </button>
           </div>
         </div>
@@ -994,13 +1233,14 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate }: any) {
     );
   }
 
-  const publishedCount = blogs.filter((b: any) => b.is_published).length;
+  const publishedCount = blogs.filter((b: any) => isBlogPublished(b)).length;
   const draftCount = blogs.length - publishedCount;
   const filteredBlogs = blogs.filter((b: any) => {
+    const pub = isBlogPublished(b);
     const matchesStatus =
       statusFilter === 'all' ||
-      (statusFilter === 'published' && b.is_published) ||
-      (statusFilter === 'draft' && !b.is_published);
+      (statusFilter === 'published' && pub) ||
+      (statusFilter === 'draft' && !pub);
     const q = search.trim().toLowerCase();
     const matchesSearch =
       !q ||
@@ -1012,6 +1252,92 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate }: any) {
 
   return (
     <div className="space-y-5 max-w-5xl">
+      {/* Database Connection Banner */}
+      <div
+        className={`rounded-2xl border p-4 flex flex-col gap-3 ${
+          isDbConnected ? 'bg-green-50/70 border-green-200' : 'bg-amber-50/80 border-amber-200'
+        }`}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <Database size={18} className={`mt-0.5 flex-shrink-0 ${isDbConnected ? 'text-green-700' : 'text-amber-700'}`} />
+            <div>
+              <div className={`text-xs sm:text-sm font-bold ${isDbConnected ? 'text-green-900' : 'text-amber-900'}`}>
+                {isDbConnected
+                  ? `Live Supabase Database Connected (${dbSession.user.email})`
+                  : 'Browser-Only Mode (Not Synced to Live Database)'}
+              </div>
+              <p className={`text-xs mt-0.5 ${isDbConnected ? 'text-green-700' : 'text-amber-700'}`}>
+                {isDbConnected
+                  ? 'Articles you publish or edit here are saved directly to Supabase and appear live to all visitors on enkaprime.com.'
+                  : 'Articles saved right now are only stored in this browser. Connect your Supabase admin account to publish articles live for all visitors.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+            {isDbConnected ? (
+              <>
+                <button
+                  type="button"
+                  disabled={syncing}
+                  onClick={handleSyncAllToDb}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white shadow-sm hover:opacity-90 disabled:opacity-60"
+                  style={{ background: NAVY }}
+                >
+                  <RefreshCw size={13} className={syncing ? 'animate-spin' : ''} />
+                  {syncing ? 'Syncing...' : 'Sync All to DB'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDbSignOut}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold border border-green-300 text-green-800 hover:bg-green-100"
+                >
+                  Disconnect
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowDbAuth((v) => !v)}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white shadow-sm hover:opacity-90"
+                style={{ background: NAVY }}
+              >
+                {showDbAuth ? 'Hide Sign In' : 'Connect Live DB'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {showDbAuth && !isDbConnected && (
+          <form onSubmit={handleDbSignIn} className="pt-3 border-t border-amber-200/80 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input
+              type="email"
+              required
+              value={dbEmail}
+              onChange={(e) => setDbEmail(e.target.value)}
+              placeholder="Supabase admin email"
+              className="px-3 py-2 text-xs sm:text-sm rounded-lg border border-amber-200 bg-white text-gray-800 focus:outline-none focus:border-yellow-500"
+            />
+            <input
+              type="password"
+              required
+              value={dbPassword}
+              onChange={(e) => setDbPassword(e.target.value)}
+              placeholder="Supabase admin password"
+              className="px-3 py-2 text-xs sm:text-sm rounded-lg border border-amber-200 bg-white text-gray-800 focus:outline-none focus:border-yellow-500"
+            />
+            <button
+              type="submit"
+              disabled={dbAuthBusy}
+              className="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold text-white disabled:opacity-60"
+              style={{ background: NAVY }}
+            >
+              {dbAuthBusy ? 'Signing in...' : 'Sign In & Sync'}
+            </button>
+          </form>
+        )}
+      </div>
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold" style={{ color: NAVY }}>
@@ -1069,9 +1395,12 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate }: any) {
         </div>
       ) : (
         <div className="space-y-3">
-          {filteredBlogs.map((b: any) => (
+          {filteredBlogs.map((b: any) => {
+            const pub = isBlogPublished(b);
+            const cleanSlug = normalizeSlug(b.slug || slugifyBlogTitle(b.title || '') || b.id);
+            return (
             <div
-              key={b.id}
+              key={b.id || cleanSlug}
               className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 flex flex-col sm:flex-row gap-4 sm:items-center"
             >
               <div className="w-full sm:w-20 h-36 sm:h-16 rounded-xl overflow-hidden flex-shrink-0 bg-gray-100">
@@ -1086,17 +1415,17 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate }: any) {
 
               <div className="flex-1 min-w-0">
                 <div className="font-bold text-gray-800 text-sm sm:text-base leading-snug">{b.title}</div>
-                <div className="text-[11px] text-gray-400 mt-0.5 truncate">/blogs/{b.slug}</div>
+                <div className="text-[11px] text-gray-400 mt-0.5 truncate">/blogs/{cleanSlug}</div>
                 <div className="flex flex-wrap items-center gap-2 mt-2">
                   <span className="text-[10px] px-2 py-0.5 rounded bg-blue-50 text-blue-600 font-bold">
                     {b.category || 'General'}
                   </span>
                   <span
                     className={`text-[10px] px-2 py-0.5 rounded font-bold ${
-                      b.is_published ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
+                      pub ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
                     }`}
                   >
-                    {b.is_published ? 'Published' : 'Draft'}
+                    {pub ? 'Published' : 'Draft'}
                   </span>
                   <span className="text-[10px] text-gray-400">
                     {formatBlogDate(b.published_at)} · {getReadingTime(b.content || '')} min read
@@ -1110,12 +1439,12 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate }: any) {
                   onClick={() => togglePublish(b)}
                   className="px-2.5 py-1.5 rounded-lg text-xs font-bold border border-gray-200 hover:bg-gray-50 text-gray-600"
                 >
-                  {b.is_published ? 'Unpublish' : 'Publish'}
+                  {pub ? 'Unpublish' : 'Publish'}
                 </button>
-                {b.is_published && b.slug && (
+                {pub && cleanSlug && (
                   <button
                     type="button"
-                    onClick={() => onNavigate(`blogs/${b.slug}`)}
+                    onClick={() => onNavigate(`blogs/${cleanSlug}`)}
                     title="View Live Article"
                     className="p-2 rounded-lg hover:bg-blue-50 text-blue-600"
                   >
@@ -1132,7 +1461,7 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate }: any) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleDelete(b.id)}
+                  onClick={() => handleDelete(b)}
                   title="Delete Article"
                   className="p-2 rounded-lg hover:bg-red-50"
                 >
@@ -1140,7 +1469,8 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate }: any) {
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

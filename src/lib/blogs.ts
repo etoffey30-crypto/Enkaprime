@@ -336,40 +336,229 @@ export function formatBlogDate(dateString: string): string {
   }
 }
 
-export async function loadPublishedBlogs(): Promise<BlogArticle[]> {
+export function normalizeSlug(value: string): string {
+  let decoded = value || '';
   try {
-    const localBlogs = localStorage.getItem('local_blogs') || localStorage.getItem('local_blogs_cms');
-    if (localBlogs) {
-      const parsed = JSON.parse(localBlogs);
-      if (Array.isArray(parsed)) {
-        return parsed.filter((b: BlogArticle) => b.is_published);
-      }
-    }
-  } catch { /* fall through to Supabase */ }
+    decoded = decodeURIComponent(decoded);
+  } catch { /* keep raw if malformed URI */ }
+  return decoded.trim().replace(/^\/+|\/+$/g, '').toLowerCase();
+}
 
+export function isBlogPublished(blog: Partial<BlogArticle> | null | undefined): boolean {
+  if (!blog) return false;
+  const val: unknown = blog.is_published;
+  return val === true || val === 'true' || val === 1;
+}
+
+export function isUuid(value: string | undefined | null): boolean {
+  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+export function generateUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+async function fetchSupabaseBlogs(publishedOnly: boolean): Promise<BlogArticle[] | null> {
+  try {
+    let query = supabase.from('blogs').select('*');
+    if (publishedOnly) {
+      query = query.eq('is_published', true);
+    }
+    const { data, error } = await query
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: false });
+
+    if (!error && Array.isArray(data)) {
+      return data as BlogArticle[];
+    }
+
+    // Retry without sort_order/created_at in case table schema omits those columns
+    let fallbackQuery = supabase.from('blogs').select('*');
+    if (publishedOnly) {
+      fallbackQuery = fallbackQuery.eq('is_published', true);
+    }
+    const fallbackRes = await fallbackQuery;
+    if (!fallbackRes.error && Array.isArray(fallbackRes.data)) {
+      return fallbackRes.data as BlogArticle[];
+    }
+  } catch { /* offline or unreachable */ }
+  return null;
+}
+
+export async function fetchAllBlogsForAdmin(): Promise<{ blogs: BlogArticle[] | null; error?: string }> {
   try {
     const { data, error } = await supabase
       .from('blogs')
       .select('*')
-      .eq('is_published', true)
       .order('sort_order', { ascending: true })
       .order('created_at', { ascending: false });
 
-    if (!error && data && data.length > 0) {
-      return data as BlogArticle[];
+    if (!error && Array.isArray(data)) {
+      return { blogs: data as BlogArticle[] };
     }
-  } catch { /* fall through to built-in fallback */ }
+    const retry = await supabase.from('blogs').select('*');
+    if (!retry.error && Array.isArray(retry.data)) {
+      return { blogs: retry.data as BlogArticle[] };
+    }
+    return { blogs: null, error: error?.message || retry.error?.message };
+  } catch (e: any) {
+    return { blogs: null, error: e?.message || 'Network error' };
+  }
+}
 
-  return FALLBACK_BLOGS;
+export async function upsertBlogToSupabase(post: BlogArticle): Promise<{ data?: BlogArticle; error?: string }> {
+  const payload: Record<string, any> = {
+    title: post.title,
+    slug: normalizeSlug(post.slug) || slugifyBlogTitle(post.title),
+    excerpt: post.excerpt || '',
+    content: post.content || '',
+    featured_image_url: post.featured_image_url || '',
+    category: post.category || 'General',
+    is_published: Boolean(post.is_published),
+    published_at: post.published_at || new Date().toISOString(),
+    sort_order: typeof post.sort_order === 'number' ? post.sort_order : 0,
+    updated_at: new Date().toISOString(),
+  };
+
+  try {
+    if (isUuid(post.id)) {
+      const { data, error } = await supabase
+        .from('blogs')
+        .upsert({ id: post.id, ...payload }, { onConflict: 'slug' })
+        .select()
+        .single();
+      if (!error && data) return { data: data as BlogArticle };
+      if (error) return { error: error.message };
+    } else {
+      const { data, error } = await supabase
+        .from('blogs')
+        .upsert(payload, { onConflict: 'slug' })
+        .select()
+        .single();
+      if (!error && data) return { data: data as BlogArticle };
+      if (error) return { error: error.message };
+    }
+  } catch (e: any) {
+    return { error: e?.message || 'Failed to save to database' };
+  }
+  return { error: 'Unknown error saving to database' };
+}
+
+export async function deleteBlogFromSupabase(post: BlogArticle): Promise<{ error?: string }> {
+  try {
+    if (isUuid(post.id)) {
+      const { error } = await supabase.from('blogs').delete().eq('id', post.id);
+      if (error) return { error: error.message };
+      return {};
+    }
+    if (post.slug) {
+      const { error } = await supabase.from('blogs').delete().eq('slug', normalizeSlug(post.slug));
+      if (error) return { error: error.message };
+    }
+    return {};
+  } catch (e: any) {
+    return { error: e?.message || 'Failed to delete from database' };
+  }
+}
+
+function readLocalBlogsRaw(): BlogArticle[] {
+  try {
+    const raw = localStorage.getItem('local_blogs') || localStorage.getItem('local_blogs_cms');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch { /* ignore */ }
+  return [];
+}
+
+function readHiddenLocalSlugs(): Set<string> {
+  const hidden = new Set<string>();
+  try {
+    const rawRemoved = localStorage.getItem('local_blogs_removed_slugs');
+    if (rawRemoved) {
+      const parsed = JSON.parse(rawRemoved);
+      if (Array.isArray(parsed)) {
+        parsed.forEach((s) => hidden.add(normalizeSlug(String(s))));
+      }
+    }
+    // Also treat explicitly drafted local articles as hidden locally
+    const localAll = readLocalBlogsRaw();
+    localAll.forEach((b) => {
+      if (!isBlogPublished(b) && b.slug) {
+        hidden.add(normalizeSlug(b.slug));
+      }
+    });
+  } catch { /* ignore */ }
+  return hidden;
+}
+
+export async function loadPublishedBlogs(): Promise<BlogArticle[]> {
+  const localAll = readLocalBlogsRaw();
+  const localPublished = localAll.filter((b) => isBlogPublished(b));
+  const hiddenSlugs = readHiddenLocalSlugs();
+
+  const dbBlogs = await fetchSupabaseBlogs(true);
+  const dbPublished = (dbBlogs || []).filter((b) => isBlogPublished(b));
+
+  if (dbPublished.length > 0 || localPublished.length > 0) {
+    const merged: BlogArticle[] = [];
+    const seen = new Set<string>();
+
+    // Prefer local published edits first (so immediate local admin changes show right away),
+    // then include all published rows from Supabase not hidden/overridden locally.
+    for (const item of [...localPublished, ...dbPublished]) {
+      const slugKey = normalizeSlug(item.slug || slugifyBlogTitle(item.title || '') || item.id || '');
+      if (!slugKey || seen.has(slugKey)) continue;
+      if (hiddenSlugs.has(slugKey) && !localPublished.some((l) => normalizeSlug(l.slug || l.id) === slugKey)) {
+        continue;
+      }
+      seen.add(slugKey);
+      merged.push({
+        ...item,
+        slug: normalizeSlug(item.slug) || slugifyBlogTitle(item.title || '') || item.id,
+      });
+    }
+
+    if (merged.length > 0) {
+      return merged;
+    }
+  }
+
+  // Fallback to built-in articles if neither database nor local storage has published posts
+  return FALLBACK_BLOGS.filter((b) => !hiddenSlugs.has(normalizeSlug(b.slug)));
 }
 
 export async function findPublishedBlogBySlug(slug: string): Promise<{ article: BlogArticle | null; all: BlogArticle[] }> {
   const all = await loadPublishedBlogs();
-  const normalized = decodeURIComponent(slug).trim().toLowerCase();
-  const match =
-    all.find((b) => (b.slug || '').toLowerCase() === normalized) ||
-    all.find((b) => (b.id || '').toLowerCase() === normalized) ||
-    all.find((b) => slugifyBlogTitle(b.title) === normalized) ||
+  const normalized = normalizeSlug(slug);
+  let match =
+    all.find((b) => normalizeSlug(b.slug || '') === normalized) ||
+    all.find((b) => normalizeSlug(b.id || '') === normalized) ||
+    all.find((b) => slugifyBlogTitle(b.title || '') === normalized) ||
     null;
+
+  // Direct single-post Supabase lookup safety net
+  if (!match && normalized) {
+    try {
+      const { data } = await supabase
+        .from('blogs')
+        .select('*')
+        .ilike('slug', normalized)
+        .eq('is_published', true)
+        .limit(1);
+      if (Array.isArray(data) && data.length > 0 && isBlogPublished(data[0])) {
+        match = data[0] as BlogArticle;
+      }
+    } catch { /* ignore */ }
+  }
+
   return { article: match, all };
 }

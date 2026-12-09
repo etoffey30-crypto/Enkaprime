@@ -34,10 +34,11 @@ const GOLD = '#C9A84C';
 const NAVY = '#0F2044';
 
 function getPageFromPath(): string {
-  // Check hash first (legacy), then pathname
-  const hash = window.location.hash.replace('#', '').trim();
-  const path = window.location.pathname.replace(/^\//, '').replace(/\/$/, '').trim();
-  return hash || path || 'home';
+  // Prefer clean pathname; only use hash as fallback for legacy hash URLs
+  const path = window.location.pathname.replace(/^\/+|\/+$/g, '').trim();
+  if (path) return path;
+  const hash = window.location.hash.replace(/^#\/?/, '').trim();
+  return hash || 'home';
 }
 
 interface ContactPageProps {
@@ -477,6 +478,7 @@ export default function App() {
 
   // Update Open Graph / Twitter meta tags at runtime using DB-driven settings
   useEffect(() => {
+    if (currentPage.startsWith('blogs/')) return;
     try {
       const logo = dbSettings.header_logo || dbSettings.site_logo || dbSettings.site_logo || dbSettings.hero_image || '';
       const title = dbSettings.site_title || 'Enka Prime Consulting Ltd | Business Advisory, Records Digitalisation & Corporate Training';
@@ -510,7 +512,7 @@ export default function App() {
     } catch (e) {
       console.error('Error updating social meta tags:', e);
     }
-  }, [dbSettings]);
+  }, [dbSettings, currentPage]);
 
 
 

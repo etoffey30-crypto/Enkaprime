@@ -32,6 +32,13 @@ export default function Blogs({ onNavigate }: BlogsProps) {
 
   useEffect(() => {
     fetchBlogs();
+    const onSync = () => fetchBlogs();
+    window.addEventListener('enka-blogs-updated', onSync);
+    window.addEventListener('storage', onSync);
+    return () => {
+      window.removeEventListener('enka-blogs-updated', onSync);
+      window.removeEventListener('storage', onSync);
+    };
   }, [fetchBlogs]);
 
   const filteredBlogs =
