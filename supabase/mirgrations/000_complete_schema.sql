@@ -26,14 +26,19 @@ CREATE TABLE IF NOT EXISTS site_settings (
 
 ALTER TABLE site_settings ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "anon_read_settings" ON site_settings;
 CREATE POLICY "anon_read_settings"
   ON site_settings FOR SELECT TO anon USING (true);
+DROP POLICY IF EXISTS "auth_read_settings" ON site_settings;
 CREATE POLICY "auth_read_settings"
   ON site_settings FOR SELECT TO authenticated USING (true);
+DROP POLICY IF EXISTS "auth_insert_settings" ON site_settings;
 CREATE POLICY "auth_insert_settings"
   ON site_settings FOR INSERT TO authenticated WITH CHECK (true);
+DROP POLICY IF EXISTS "auth_update_settings" ON site_settings;
 CREATE POLICY "auth_update_settings"
   ON site_settings FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "auth_delete_settings" ON site_settings;
 CREATE POLICY "auth_delete_settings"
   ON site_settings FOR DELETE TO authenticated USING (true);
 
@@ -61,14 +66,19 @@ CREATE TABLE IF NOT EXISTS services (
 
 ALTER TABLE services ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "anon_read_active_services" ON services;
 CREATE POLICY "anon_read_active_services"
   ON services FOR SELECT TO anon USING (is_active = true);
+DROP POLICY IF EXISTS "auth_read_all_services" ON services;
 CREATE POLICY "auth_read_all_services"
   ON services FOR SELECT TO authenticated USING (true);
+DROP POLICY IF EXISTS "auth_insert_services" ON services;
 CREATE POLICY "auth_insert_services"
   ON services FOR INSERT TO authenticated WITH CHECK (true);
+DROP POLICY IF EXISTS "auth_update_services" ON services;
 CREATE POLICY "auth_update_services"
   ON services FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "auth_delete_services" ON services;
 CREATE POLICY "auth_delete_services"
   ON services FOR DELETE TO authenticated USING (true);
 
@@ -93,14 +103,19 @@ CREATE TABLE IF NOT EXISTS programmes (
 
 ALTER TABLE programmes ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "anon_read_active_programmes" ON programmes;
 CREATE POLICY "anon_read_active_programmes"
   ON programmes FOR SELECT TO anon USING (is_active = true);
+DROP POLICY IF EXISTS "auth_read_all_programmes" ON programmes;
 CREATE POLICY "auth_read_all_programmes"
   ON programmes FOR SELECT TO authenticated USING (true);
+DROP POLICY IF EXISTS "auth_insert_programmes" ON programmes;
 CREATE POLICY "auth_insert_programmes"
   ON programmes FOR INSERT TO authenticated WITH CHECK (true);
+DROP POLICY IF EXISTS "auth_update_programmes" ON programmes;
 CREATE POLICY "auth_update_programmes"
   ON programmes FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "auth_delete_programmes" ON programmes;
 CREATE POLICY "auth_delete_programmes"
   ON programmes FOR DELETE TO authenticated USING (true);
 
@@ -124,14 +139,19 @@ CREATE TABLE IF NOT EXISTS trainings (
 
 ALTER TABLE trainings ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "anon_read_active_trainings" ON trainings;
 CREATE POLICY "anon_read_active_trainings"
   ON trainings FOR SELECT TO anon USING (is_active = true);
+DROP POLICY IF EXISTS "auth_read_all_trainings" ON trainings;
 CREATE POLICY "auth_read_all_trainings"
   ON trainings FOR SELECT TO authenticated USING (true);
+DROP POLICY IF EXISTS "auth_insert_trainings" ON trainings;
 CREATE POLICY "auth_insert_trainings"
   ON trainings FOR INSERT TO authenticated WITH CHECK (true);
+DROP POLICY IF EXISTS "auth_update_trainings" ON trainings;
 CREATE POLICY "auth_update_trainings"
   ON trainings FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "auth_delete_trainings" ON trainings;
 CREATE POLICY "auth_delete_trainings"
   ON trainings FOR DELETE TO authenticated USING (true);
 
@@ -154,16 +174,25 @@ CREATE TABLE IF NOT EXISTS blogs (
   updated_at          timestamptz DEFAULT now()
 );
 
+ALTER TABLE blogs ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT 'General';
+ALTER TABLE blogs ADD COLUMN IF NOT EXISTS sort_order integer NOT NULL DEFAULT 0;
+ALTER TABLE blogs ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
+
 ALTER TABLE blogs ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "anon_read_published_blogs" ON blogs;
 CREATE POLICY "anon_read_published_blogs"
   ON blogs FOR SELECT TO anon USING (is_published = true);
+DROP POLICY IF EXISTS "auth_read_all_blogs" ON blogs;
 CREATE POLICY "auth_read_all_blogs"
   ON blogs FOR SELECT TO authenticated USING (true);
+DROP POLICY IF EXISTS "auth_insert_blogs" ON blogs;
 CREATE POLICY "auth_insert_blogs"
   ON blogs FOR INSERT TO authenticated WITH CHECK (true);
+DROP POLICY IF EXISTS "auth_update_blogs" ON blogs;
 CREATE POLICY "auth_update_blogs"
   ON blogs FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "auth_delete_blogs" ON blogs;
 CREATE POLICY "auth_delete_blogs"
   ON blogs FOR DELETE TO authenticated USING (true);
 
@@ -195,10 +224,13 @@ CREATE TABLE IF NOT EXISTS hero_banners (
 
 ALTER TABLE hero_banners ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "anon_read_active_banners" ON hero_banners;
 CREATE POLICY "anon_read_active_banners"
   ON hero_banners FOR SELECT TO anon USING (is_active = true);
+DROP POLICY IF EXISTS "auth_read_all_banners" ON hero_banners;
 CREATE POLICY "auth_read_all_banners"
   ON hero_banners FOR SELECT TO authenticated USING (true);
+DROP POLICY IF EXISTS "auth_write_banners" ON hero_banners;
 CREATE POLICY "auth_write_banners"
   ON hero_banners FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
@@ -220,13 +252,17 @@ CREATE TABLE IF NOT EXISTS contact_submissions (
 ALTER TABLE contact_submissions ENABLE ROW LEVEL SECURITY;
 
 -- Anyone can submit a contact form
+DROP POLICY IF EXISTS "anon_insert_contact" ON contact_submissions;
 CREATE POLICY "anon_insert_contact"
   ON contact_submissions FOR INSERT TO anon WITH CHECK (true);
+DROP POLICY IF EXISTS "auth_insert_contact" ON contact_submissions;
 CREATE POLICY "auth_insert_contact"
   ON contact_submissions FOR INSERT TO authenticated WITH CHECK (true);
 -- Only authenticated admins can read submissions
+DROP POLICY IF EXISTS "auth_read_contacts" ON contact_submissions;
 CREATE POLICY "auth_read_contacts"
   ON contact_submissions FOR SELECT TO authenticated USING (true);
+DROP POLICY IF EXISTS "auth_delete_contacts" ON contact_submissions;
 CREATE POLICY "auth_delete_contacts"
   ON contact_submissions FOR DELETE TO authenticated USING (true);
 
@@ -245,11 +281,14 @@ CREATE TABLE IF NOT EXISTS page_visits (
 ALTER TABLE page_visits ENABLE ROW LEVEL SECURITY;
 
 -- Anyone can log a visit
+DROP POLICY IF EXISTS "anon_insert_visits" ON page_visits;
 CREATE POLICY "anon_insert_visits"
   ON page_visits FOR INSERT TO anon WITH CHECK (true);
+DROP POLICY IF EXISTS "auth_insert_visits" ON page_visits;
 CREATE POLICY "auth_insert_visits"
   ON page_visits FOR INSERT TO authenticated WITH CHECK (true);
 -- Only admin can read
+DROP POLICY IF EXISTS "auth_read_visits" ON page_visits;
 CREATE POLICY "auth_read_visits"
   ON page_visits FOR SELECT TO authenticated USING (true);
 
@@ -275,10 +314,13 @@ CREATE TABLE IF NOT EXISTS media_library (
 
 ALTER TABLE media_library ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "anon_read_active_media" ON media_library;
 CREATE POLICY "anon_read_active_media"
   ON media_library FOR SELECT TO anon USING (is_active = true);
+DROP POLICY IF EXISTS "auth_read_all_media" ON media_library;
 CREATE POLICY "auth_read_all_media"
   ON media_library FOR SELECT TO authenticated USING (true);
+DROP POLICY IF EXISTS "auth_write_media" ON media_library;
 CREATE POLICY "auth_write_media"
   ON media_library FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
