@@ -268,8 +268,11 @@ function Field({ label, value, onChange, multiline = false, rows = 3 }: { label:
 // ── main component ────────────────────────────────────────────────────────────
 export default function Admin({ onNavigate }: { onNavigate: (page: string) => void }) {
   const [authed, setAuthed] = useState(false);
+  const [loginMode, setLoginMode] = useState<'supabase' | 'local'>('supabase');
+  const [loginEmail, setLoginEmail] = useState('');
   const [pw, setPw] = useState('');
   const [pwErr, setPwErr] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
   const [dbSession, setDbSession] = useState<any>(null);
   const [tab, setTab] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -358,10 +361,13 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
   // Listen for Supabase Auth session
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
-      setDbSession(data?.session || null);
+      const s = data?.session || null;
+      setDbSession(s);
+      if (s?.user) setAuthed(true);
     }).catch(() => {});
     const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setDbSession(nextSession || null);
+      if (nextSession?.user) setAuthed(true);
     });
     return () => {
       try { sub.subscription.unsubscribe(); } catch { /* ignore */ }
@@ -387,13 +393,42 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
     if (ls.get('admin_authed') === true) setAuthed(true);
   }, []);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPwErr('');
+    if (loginMode === 'supabase') {
+      setLoginBusy(true);
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: loginEmail.trim(),
+          password: pw,
+        });
+        if (error) {
+          setPwErr(error.message);
+        } else if (data?.session) {
+          setDbSession(data.session);
+          setAuthed(true);
+          ls.set('admin_authed', true);
+        }
+      } catch (err: any) {
+        setPwErr(err?.message || 'Sign in failed');
+      } finally {
+        setLoginBusy(false);
+      }
+      return;
+    }
+
     if (pw === ADMIN_PASS) { setAuthed(true); ls.set('admin_authed', true); }
     else { setPwErr('Incorrect password'); setTimeout(() => setPwErr(''), 2000); }
   };
 
-  const handleLogout = () => { setAuthed(false); ls.set('admin_authed', false); onNavigate('home'); };
+  const handleLogout = async () => {
+    try { await supabase.auth.signOut(); } catch { /* ignore */ }
+    setDbSession(null);
+    setAuthed(false);
+    ls.set('admin_authed', false);
+    onNavigate('home');
+  };
 
   if (!authed) {
     return (
@@ -402,14 +437,49 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
           <div className="text-center mb-8">
             <img src="/biglogo.png" alt="Enka Prime" className="h-16 mx-auto mb-4 object-contain" />
             <h1 className="text-2xl font-bold" style={{ color: NAVY }}>Admin Portal</h1>
-            <p className="text-gray-400 text-sm mt-1">Enter your password to continue</p>
+            <p className="text-gray-400 text-sm mt-1">Sign in to manage content and publish articles</p>
           </div>
-          <form onSubmit={handleLogin} className="bg-white p-8 rounded-2xl shadow-lg border border-gray-100">
-            {pwErr && <div className="mb-4 p-3 rounded-lg bg-red-50 text-red-600 text-sm flex items-center gap-2"><AlertCircle size={14} />{pwErr}</div>}
-            <label className="block text-sm font-semibold mb-2" style={{ color: NAVY }}>Password</label>
+          <form onSubmit={handleLogin} className="bg-white p-7 rounded-2xl shadow-lg border border-gray-100">
+            <div className="grid grid-cols-2 gap-1.5 p-1 bg-gray-100 rounded-xl mb-5">
+              <button
+                type="button"
+                onClick={() => { setLoginMode('supabase'); setPwErr(''); }}
+                className={`py-2 text-xs font-bold rounded-lg transition-colors ${
+                  loginMode === 'supabase' ? 'bg-white shadow-sm text-slate-900' : 'text-gray-500'
+                }`}
+              >
+                Live DB Login
+              </button>
+              <button
+                type="button"
+                onClick={() => { setLoginMode('local'); setPwErr(''); }}
+                className={`py-2 text-xs font-bold rounded-lg transition-colors ${
+                  loginMode === 'local' ? 'bg-white shadow-sm text-slate-900' : 'text-gray-500'
+                }`}
+              >
+                Portal Password
+              </button>
+            </div>
+            {pwErr && <div className="mb-4 p-3 rounded-lg bg-red-50 text-red-600 text-xs sm:text-sm flex items-center gap-2"><AlertCircle size={14} className="flex-shrink-0" />{pwErr}</div>}
+            {loginMode === 'supabase' && (
+              <>
+                <label className="block text-sm font-semibold mb-1.5" style={{ color: NAVY }}>Admin Email</label>
+                <input
+                  type="email"
+                  value={loginEmail}
+                  onChange={e => setLoginEmail(e.target.value)}
+                  required
+                  placeholder="admin@enkaprime.com"
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 mb-4 text-gray-800"
+                />
+              </>
+            )}
+            <label className="block text-sm font-semibold mb-1.5" style={{ color: NAVY }}>Password</label>
             <input type="password" value={pw} onChange={e => setPw(e.target.value)} required
               className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 mb-5 text-gray-800" />
-            <button type="submit" className="w-full py-3.5 font-bold rounded-xl text-white" style={{ background: NAVY }}>Sign In</button>
+            <button type="submit" disabled={loginBusy} className="w-full py-3.5 font-bold rounded-xl text-white disabled:opacity-60" style={{ background: NAVY }}>
+              {loginBusy ? 'Signing In...' : 'Sign In'}
+            </button>
           </form>
           <button onClick={() => onNavigate('home')} className="w-full mt-4 text-gray-400 text-sm hover:text-gray-600 transition-colors">← Back to Website</button>
         </div>
@@ -974,14 +1044,12 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, refreshB
     let dbSynced = false;
     let dbErr = '';
 
-    if (isDbConnected) {
-      const { data, error } = await upsertBlogToSupabase(nextPost);
-      if (data && !error) {
-        nextPost = data;
-        dbSynced = true;
-      } else if (error) {
-        dbErr = error;
-      }
+    const { data, error } = await upsertBlogToSupabase(nextPost);
+    if (data && !error) {
+      nextPost = data;
+      dbSynced = true;
+    } else if (error) {
+      dbErr = error;
     }
 
     const exists = blogs.some((b: any) => b.id === nextPost.id || normalizeSlug(b.slug) === normalizeSlug(nextPost.slug));
