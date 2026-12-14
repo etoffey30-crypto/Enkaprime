@@ -1252,92 +1252,6 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, refreshB
 
   return (
     <div className="space-y-5 max-w-5xl">
-      {/* Database Connection Banner */}
-      <div
-        className={`rounded-2xl border p-4 flex flex-col gap-3 ${
-          isDbConnected ? 'bg-green-50/70 border-green-200' : 'bg-amber-50/80 border-amber-200'
-        }`}
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <Database size={18} className={`mt-0.5 flex-shrink-0 ${isDbConnected ? 'text-green-700' : 'text-amber-700'}`} />
-            <div>
-              <div className={`text-xs sm:text-sm font-bold ${isDbConnected ? 'text-green-900' : 'text-amber-900'}`}>
-                {isDbConnected
-                  ? `Live Supabase Database Connected (${dbSession.user.email})`
-                  : 'Browser-Only Mode (Not Synced to Live Database)'}
-              </div>
-              <p className={`text-xs mt-0.5 ${isDbConnected ? 'text-green-700' : 'text-amber-700'}`}>
-                {isDbConnected
-                  ? 'Articles you publish or edit here are saved directly to Supabase and appear live to all visitors on enkaprime.com.'
-                  : 'Articles saved right now are only stored in this browser. Connect your Supabase admin account to publish articles live for all visitors.'}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
-            {isDbConnected ? (
-              <>
-                <button
-                  type="button"
-                  disabled={syncing}
-                  onClick={handleSyncAllToDb}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white shadow-sm hover:opacity-90 disabled:opacity-60"
-                  style={{ background: NAVY }}
-                >
-                  <RefreshCw size={13} className={syncing ? 'animate-spin' : ''} />
-                  {syncing ? 'Syncing...' : 'Sync All to DB'}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDbSignOut}
-                  className="px-3 py-1.5 rounded-lg text-xs font-bold border border-green-300 text-green-800 hover:bg-green-100"
-                >
-                  Disconnect
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowDbAuth((v) => !v)}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white shadow-sm hover:opacity-90"
-                style={{ background: NAVY }}
-              >
-                {showDbAuth ? 'Hide Sign In' : 'Connect Live DB'}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {showDbAuth && !isDbConnected && (
-          <form onSubmit={handleDbSignIn} className="pt-3 border-t border-amber-200/80 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <input
-              type="email"
-              required
-              value={dbEmail}
-              onChange={(e) => setDbEmail(e.target.value)}
-              placeholder="Supabase admin email"
-              className="px-3 py-2 text-xs sm:text-sm rounded-lg border border-amber-200 bg-white text-gray-800 focus:outline-none focus:border-yellow-500"
-            />
-            <input
-              type="password"
-              required
-              value={dbPassword}
-              onChange={(e) => setDbPassword(e.target.value)}
-              placeholder="Supabase admin password"
-              className="px-3 py-2 text-xs sm:text-sm rounded-lg border border-amber-200 bg-white text-gray-800 focus:outline-none focus:border-yellow-500"
-            />
-            <button
-              type="submit"
-              disabled={dbAuthBusy}
-              className="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold text-white disabled:opacity-60"
-              style={{ background: NAVY }}
-            >
-              {dbAuthBusy ? 'Signing in...' : 'Sign In & Sync'}
-            </button>
-          </form>
-        )}
-      </div>
-
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold" style={{ color: NAVY }}>
@@ -1347,15 +1261,76 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, refreshB
             {publishedCount} published · {draftCount} drafts — each post opens at its own <code className="text-gray-600">/blogs/slug</code> URL
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openNew}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-white text-sm font-bold shadow-sm hover:opacity-90"
-          style={{ background: NAVY }}
-        >
-          <Plus size={16} /> Write New Article
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {isDbConnected ? (
+            <>
+              <button
+                type="button"
+                disabled={syncing}
+                onClick={handleSyncAllToDb}
+                className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold border border-green-200 bg-green-50 text-green-800 hover:bg-green-100 disabled:opacity-60"
+                title={`Synced as ${dbSession.user.email}`}
+              >
+                <RefreshCw size={13} className={syncing ? 'animate-spin' : ''} />
+                {syncing ? 'Syncing...' : 'Sync All to DB'}
+              </button>
+              <button
+                type="button"
+                onClick={handleDbSignOut}
+                className="px-3 py-2.5 rounded-xl text-xs font-bold border border-gray-200 text-gray-600 hover:bg-gray-50"
+              >
+                Disconnect DB
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowDbAuth((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+            >
+              <Database size={14} style={{ color: NAVY }} />
+              {showDbAuth ? 'Close DB Sign In' : 'Connect Live DB'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={openNew}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-white text-sm font-bold shadow-sm hover:opacity-90"
+            style={{ background: NAVY }}
+          >
+            <Plus size={16} /> Write New Article
+          </button>
+        </div>
       </div>
+
+      {showDbAuth && !isDbConnected && (
+        <form onSubmit={handleDbSignIn} className="bg-white rounded-2xl border border-gray-200 p-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5 shadow-sm">
+          <input
+            type="email"
+            required
+            value={dbEmail}
+            onChange={(e) => setDbEmail(e.target.value)}
+            placeholder="Supabase admin email"
+            className="px-3 py-2 text-xs sm:text-sm rounded-lg border border-gray-200 bg-gray-50 text-gray-800 focus:outline-none focus:border-yellow-500"
+          />
+          <input
+            type="password"
+            required
+            value={dbPassword}
+            onChange={(e) => setDbPassword(e.target.value)}
+            placeholder="Supabase admin password"
+            className="px-3 py-2 text-xs sm:text-sm rounded-lg border border-gray-200 bg-gray-50 text-gray-800 focus:outline-none focus:border-yellow-500"
+          />
+          <button
+            type="submit"
+            disabled={dbAuthBusy}
+            className="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold text-white disabled:opacity-60"
+            style={{ background: NAVY }}
+          >
+            {dbAuthBusy ? 'Signing in...' : 'Sign In & Sync'}
+          </button>
+        </form>
+      )}
 
       {/* Filter & Search Bar */}
       <div className="bg-white rounded-2xl border border-gray-100 p-3 sm:p-4 flex flex-col sm:flex-row gap-3 sm:items-center justify-between shadow-sm">
