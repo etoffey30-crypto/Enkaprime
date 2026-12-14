@@ -373,7 +373,7 @@ async function fetchSupabaseBlogs(publishedOnly: boolean): Promise<BlogArticle[]
     }
     const { data, error } = await query
       .order('sort_order', { ascending: true })
-      .order('created_at', { ascending: false });
+      .order('published_at', { ascending: false });
 
     if (!error && Array.isArray(data)) {
       return data as BlogArticle[];
@@ -428,23 +428,13 @@ export async function upsertBlogToSupabase(post: BlogArticle): Promise<{ data?: 
   };
 
   try {
-    if (isUuid(post.id)) {
-      const { data, error } = await supabase
-        .from('blogs')
-        .upsert({ id: post.id, ...payload }, { onConflict: 'slug' })
-        .select()
-        .single();
-      if (!error && data) return { data: data as BlogArticle };
-      if (error) return { error: error.message };
-    } else {
-      const { data, error } = await supabase
-        .from('blogs')
-        .upsert(payload, { onConflict: 'slug' })
-        .select()
-        .single();
-      if (!error && data) return { data: data as BlogArticle };
-      if (error) return { error: error.message };
-    }
+    const { data, error } = await supabase
+      .from('blogs')
+      .upsert(payload, { onConflict: 'slug' })
+      .select()
+      .single();
+    if (!error && data) return { data: data as BlogArticle };
+    if (error) return { error: error.message };
   } catch (e: any) {
     return { error: e?.message || 'Failed to save to database' };
   }

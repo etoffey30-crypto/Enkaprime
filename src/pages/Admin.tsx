@@ -274,6 +274,7 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
   const [pwErr, setPwErr] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
   const [dbSession, setDbSession] = useState<any>(null);
+  const [dbSyncedSlugs, setDbSyncedSlugs] = useState<Set<string>>(new Set());
   const [tab, setTab] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
@@ -335,7 +336,14 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
 
   const refreshBlogsFromDb = useCallback(async () => {
     const { blogs: dbRows } = await fetchAllBlogsForAdmin();
-    if (!dbRows || dbRows.length === 0) return;
+    if (!dbRows) return;
+
+    const syncedSet = new Set<string>(
+      dbRows.map((row) => normalizeSlug(row.slug || row.id)).filter(Boolean)
+    );
+    setDbSyncedSlugs(syncedSet);
+
+    if (dbRows.length === 0) return;
 
     const localRows: any[] = ls.get('local_blogs_cms', ls.get('local_blogs', []));
     const mergedMap = new Map<string, any>();
@@ -559,6 +567,8 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
               showToast={showToast}
               onNavigate={onNavigate}
               dbSession={dbSession}
+              dbSyncedSlugs={dbSyncedSlugs}
+              setDbSyncedSlugs={setDbSyncedSlugs}
               refreshBlogsFromDb={refreshBlogsFromDb}
             />
           )}
@@ -908,7 +918,7 @@ function TrainingsTab({ trainings, saveTrainings, showToast }: any) {
 }
 
 // ── BLOGS TAB ─────────────────────────────────────────────────────────────────
-function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, refreshBlogsFromDb }: any) {
+function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSyncedSlugs, setDbSyncedSlugs, refreshBlogsFromDb }: any) {
   const [editing, setEditing] = useState<any | null>(null);
   const [form, setForm] = useState<any>({});
   const [slugTouched, setSlugTouched] = useState(false);
@@ -917,6 +927,7 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, refreshB
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [showDbAuth, setShowDbAuth] = useState(false);
+  const [syncError, setSyncError] = useState('');
   const [dbEmail, setDbEmail] = useState('');
   const [dbPassword, setDbPassword] = useState('');
   const [dbAuthBusy, setDbAuthBusy] = useState(false);
@@ -934,9 +945,10 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, refreshB
         return;
       }
       setShowDbAuth(false);
+      setSyncError('');
       setDbPassword('');
       await refreshBlogsFromDb();
-      showToast('Connected to live Supabase database');
+      showToast('Connected to live Supabase database — click Sync All to DB to push local posts');
     } catch (err: any) {
       showToast(err?.message || 'Could not sign in to Supabase', 'error');
     } finally {
@@ -956,22 +968,29 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, refreshB
       return;
     }
     setSyncing(true);
+    setSyncError('');
     let synced = 0;
     let failed = 0;
+    let lastError = '';
     const nextList = [...blogs];
+    const nextSyncedSet = new Set<string>(dbSyncedSlugs);
     for (let i = 0; i < nextList.length; i++) {
       const { data, error } = await upsertBlogToSupabase(nextList[i]);
       if (data && !error) {
         nextList[i] = data;
+        nextSyncedSet.add(normalizeSlug(data.slug || data.id));
         synced += 1;
       } else {
         failed += 1;
+        if (error) lastError = error;
       }
     }
+    setDbSyncedSlugs(nextSyncedSet);
     saveBlogs(nextList);
     setSyncing(false);
     if (failed > 0) {
-      showToast(`Synced ${synced} articles (${failed} failed — check RLS/network)`, 'error');
+      setSyncError(`Synced ${synced} articles, but ${failed} failed (${lastError || 'check RLS/auth'}).`);
+      showToast(`Synced ${synced} articles (${failed} failed)`, 'error');
     } else {
       showToast(`All ${synced} articles synced to live Supabase database`);
     }
@@ -994,7 +1013,7 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, refreshB
       slug: '',
       is_published: true,
       published_at: new Date().toISOString(),
-      sort_order: blogs.length + 1,
+      sort_order: 0,
     };
     setEditing(n);
     setForm(n);
@@ -1048,6 +1067,10 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, refreshB
     if (data && !error) {
       nextPost = data;
       dbSynced = true;
+      setSyncError('');
+      const nextSynced = new Set<string>(dbSyncedSlugs);
+      nextSynced.add(normalizeSlug(data.slug || data.id));
+      setDbSyncedSlugs(nextSynced);
     } else if (error) {
       dbErr = error;
     }
@@ -1068,29 +1091,34 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, refreshB
     setEditing(null);
     if (dbSynced) {
       showToast(nextIsPublished ? 'Article published to live database' : 'Draft saved to database');
-    } else if (dbErr) {
-      showToast(`Saved locally, but database sync failed: ${dbErr}`, 'error');
     } else {
-      showToast(
-        nextIsPublished
-          ? 'Saved in this browser only (connect Supabase to publish live to all visitors)'
-          : 'Draft saved in this browser'
-      );
+      const msg = dbErr
+        ? `Saved in this browser only — live database sync failed (${dbErr}). Sign in via Connect Live DB below to publish to all visitors.`
+        : 'Saved in this browser only — sign in via Connect Live DB below to publish to all visitors.';
+      setSyncError(msg);
+      if (!isDbConnected) setShowDbAuth(true);
+      showToast('Saved locally only — connect Live DB to publish across browsers', 'error');
     }
   };
 
   const handleDelete = async (b: any) => {
     if (!confirm('Delete this article?')) return;
-    if (isDbConnected) {
+    const slugKey = normalizeSlug(b.slug || '');
+    if (dbSyncedSlugs.has(slugKey) || isDbConnected) {
       const { error } = await deleteBlogFromSupabase(b);
       if (error) {
+        setSyncError(`Database delete failed: ${error}`);
+        if (!isDbConnected) setShowDbAuth(true);
         showToast(`Database delete failed: ${error}`, 'error');
         return;
       }
+      const nextSynced = new Set<string>(dbSyncedSlugs);
+      nextSynced.delete(slugKey);
+      setDbSyncedSlugs(nextSynced);
     }
     const existingRemoved: string[] = ls.get('local_blogs_removed_slugs', []);
     if (b.slug) {
-      ls.set('local_blogs_removed_slugs', Array.from(new Set([...existingRemoved, normalizeSlug(b.slug)])));
+      ls.set('local_blogs_removed_slugs', Array.from(new Set([...existingRemoved, slugKey])));
     }
     saveBlogs(blogs.filter((item: any) => item.id !== b.id));
     showToast('Article deleted');
@@ -1099,20 +1127,26 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, refreshB
   const togglePublish = async (b: any) => {
     const nextState = !isBlogPublished(b);
     let nextPost = { ...b, is_published: nextState };
-    if (isDbConnected) {
-      const { data, error } = await upsertBlogToSupabase(nextPost);
-      if (error) {
-        showToast(`Database update failed: ${error}`, 'error');
-        return;
-      }
-      if (data) nextPost = data;
+    const { data, error } = await upsertBlogToSupabase(nextPost);
+    if (data && !error) {
+      nextPost = data;
+      setSyncError('');
+      const nextSynced = new Set<string>(dbSyncedSlugs);
+      nextSynced.add(normalizeSlug(data.slug || data.id));
+      setDbSyncedSlugs(nextSynced);
+    } else if (error) {
+      setSyncError(`Updated locally only — database sync failed (${error}). Sign in via Connect Live DB to sync.`);
+      if (!isDbConnected) setShowDbAuth(true);
+      showToast(`Saved locally only (${error})`, 'error');
     }
     const ok = saveBlogs(blogs.map((item: any) => (item.id === b.id ? nextPost : item)));
-    if (!ok && !isDbConnected) {
+    if (!ok && error) {
       showToast('Browser storage full — could not save change locally.', 'error');
       return;
     }
-    showToast(nextState ? 'Article published' : 'Moved to drafts');
+    if (!error) {
+      showToast(nextState ? 'Article published to live database' : 'Moved to drafts');
+    }
   };
 
   if (editing) {
@@ -1371,6 +1405,23 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, refreshB
         </div>
       </div>
 
+      {syncError && (
+        <div className="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-start justify-between gap-3 text-xs sm:text-sm text-red-800">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle size={17} className="mt-0.5 flex-shrink-0 text-red-600" />
+            <span>{syncError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSyncError('')}
+            className="text-red-500 hover:text-red-700 flex-shrink-0"
+            aria-label="Dismiss alert"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
       {showDbAuth && !isDbConnected && (
         <form onSubmit={handleDbSignIn} className="bg-white rounded-2xl border border-gray-200 p-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5 shadow-sm">
           <input
@@ -1441,6 +1492,7 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, refreshB
           {filteredBlogs.map((b: any) => {
             const pub = isBlogPublished(b);
             const cleanSlug = normalizeSlug(b.slug || slugifyBlogTitle(b.title || '') || b.id);
+            const inLiveDb = dbSyncedSlugs.has(cleanSlug);
             return (
             <div
               key={b.id || cleanSlug}
@@ -1470,6 +1522,11 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, refreshB
                   >
                     {pub ? 'Published' : 'Draft'}
                   </span>
+                  {pub && !inLiveDb && (
+                    <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-red-50 text-red-600">
+                      Local Only (Not in Live DB)
+                    </span>
+                  )}
                   <span className="text-[10px] text-gray-400">
                     {formatBlogDate(b.published_at)} · {getReadingTime(b.content || '')} min read
                   </span>
