@@ -269,12 +269,13 @@ function Field({ label, value, onChange, multiline = false, rows = 3 }: { label:
 export default function Admin({ onNavigate }: { onNavigate: (page: string) => void }) {
   const [authed, setAuthed] = useState(false);
   const [loginMode, setLoginMode] = useState<'supabase' | 'local'>('supabase');
-  const [loginEmail, setLoginEmail] = useState('');
+  const [loginEmail, setLoginEmail] = useState('admin@enkaprime.com');
   const [pw, setPw] = useState('');
   const [pwErr, setPwErr] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
   const [dbSession, setDbSession] = useState<any>(null);
   const [dbSyncedSlugs, setDbSyncedSlugs] = useState<Set<string>>(new Set());
+  const [showDbAuthModal, setShowDbAuthModal] = useState(false);
   const [tab, setTab] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
@@ -334,16 +335,13 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
   const saveTrainings = (t: any[]) => { setTrainings(t); ls.set('local_trainings', t); };
   const saveProgrammes = (p: any[]) => { setProgrammes(p); ls.set('local_programmes', p); };
 
-  const refreshBlogsFromDb = useCallback(async () => {
+  const refreshBlogsFromDb = useCallback(async (autoPushUnsynced = false) => {
     const { blogs: dbRows } = await fetchAllBlogsForAdmin();
     if (!dbRows) return;
 
     const syncedSet = new Set<string>(
       dbRows.map((row) => normalizeSlug(row.slug || row.id)).filter(Boolean)
     );
-    setDbSyncedSlugs(syncedSet);
-
-    if (dbRows.length === 0) return;
 
     const localRows: any[] = ls.get('local_blogs_cms', ls.get('local_blogs', []));
     const mergedMap = new Map<string, any>();
@@ -353,17 +351,35 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
       const key = normalizeSlug(row.slug || row.id);
       if (key) mergedMap.set(key, row);
     }
+
+    let pushedCount = 0;
     for (const localRow of localRows) {
       const key = normalizeSlug(localRow.slug || localRow.id);
-      if (key && !mergedMap.has(key)) {
-        mergedMap.set(key, localRow);
+      if (!key || mergedMap.has(key)) continue;
+      if (autoPushUnsynced) {
+        const { data, error } = await upsertBlogToSupabase(localRow);
+        if (data && !error) {
+          const syncedKey = normalizeSlug(data.slug || data.id);
+          if (syncedKey) syncedSet.add(syncedKey);
+          mergedMap.set(syncedKey || key, data);
+          pushedCount += 1;
+          continue;
+        }
       }
+      mergedMap.set(key, localRow);
     }
+
+    setDbSyncedSlugs(syncedSet);
+    if (mergedMap.size === 0) return;
 
     const merged = Array.from(mergedMap.values());
     setBlogs(merged);
     ls.set('local_blogs_cms', merged);
     ls.set('local_blogs', merged);
+    if (pushedCount > 0) {
+      window.dispatchEvent(new Event('enka-blogs-updated'));
+    }
+    return pushedCount;
   }, []);
 
   // Listen for Supabase Auth session
@@ -384,7 +400,7 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
 
   useEffect(() => {
     if (authed) {
-      refreshBlogsFromDb();
+      refreshBlogsFromDb(Boolean(dbSession?.user));
     }
   }, [authed, dbSession, refreshBlogsFromDb]);
 
@@ -545,12 +561,29 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
 
       {/* Main */}
       <main className="flex-1 ml-16 flex flex-col min-h-screen min-w-0">
-        <header className="h-16 bg-white border-b border-gray-100 flex items-center justify-between px-4 sm:px-6 sticky top-0 z-30">
+        <header className="h-16 bg-white border-b border-gray-100 flex items-center justify-between gap-2 px-4 sm:px-6 sticky top-0 z-30">
           <h1 className="font-bold text-base sm:text-lg truncate" style={{ color: NAVY }}>{TABS.find(t => t.id === tab)?.label}</h1>
-          <button onClick={() => onNavigate('home')}
-            className="flex items-center gap-2 text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors flex-shrink-0" style={{ color: NAVY }}>
-            <Eye size={16} /> <span className="hidden sm:inline">Preview Site</span>
-          </button>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {dbSession?.user ? (
+              <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-green-50 text-green-700 border border-green-200">
+                <span className="w-2 h-2 rounded-full bg-green-500" />
+                Live DB Connected
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => { setTab('blogs'); setShowDbAuthModal(true); }}
+                className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 transition-colors"
+              >
+                <Database size={13} />
+                <span>Local Only · Connect Live DB</span>
+              </button>
+            )}
+            <button onClick={() => onNavigate('home')}
+              className="flex items-center gap-2 text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors flex-shrink-0" style={{ color: NAVY }}>
+              <Eye size={16} /> <span className="hidden sm:inline">Preview Site</span>
+            </button>
+          </div>
         </header>
 
         <div className="flex-1 p-4 sm:p-6 overflow-y-auto">
@@ -570,6 +603,8 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
               dbSyncedSlugs={dbSyncedSlugs}
               setDbSyncedSlugs={setDbSyncedSlugs}
               refreshBlogsFromDb={refreshBlogsFromDb}
+              showDbAuth={showDbAuthModal}
+              setShowDbAuth={setShowDbAuthModal}
             />
           )}
           {tab === 'contact' && <ContactTab settings={settings} saveSettings={saveSettings} contacts={contacts} />}
@@ -918,7 +953,7 @@ function TrainingsTab({ trainings, saveTrainings, showToast }: any) {
 }
 
 // ── BLOGS TAB ─────────────────────────────────────────────────────────────────
-function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSyncedSlugs, setDbSyncedSlugs, refreshBlogsFromDb }: any) {
+function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSyncedSlugs, setDbSyncedSlugs, refreshBlogsFromDb, showDbAuth, setShowDbAuth }: any) {
   const [editing, setEditing] = useState<any | null>(null);
   const [form, setForm] = useState<any>({});
   const [slugTouched, setSlugTouched] = useState(false);
@@ -926,11 +961,11 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSynced
   const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft'>('all');
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [showDbAuth, setShowDbAuth] = useState(false);
   const [syncError, setSyncError] = useState('');
-  const [dbEmail, setDbEmail] = useState('');
+  const [dbEmail, setDbEmail] = useState('admin@enkaprime.com');
   const [dbPassword, setDbPassword] = useState('');
   const [dbAuthBusy, setDbAuthBusy] = useState(false);
+  const [dbAuthErr, setDbAuthErr] = useState('');
 
   const CATS = ['Training', 'Leadership', 'Compliance', 'Digital', 'Services', 'General'];
   const isDbConnected = Boolean(dbSession?.user);
@@ -938,19 +973,27 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSynced
   const handleDbSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setDbAuthBusy(true);
+    setDbAuthErr('');
     try {
       const { error } = await supabase.auth.signInWithPassword({ email: dbEmail.trim(), password: dbPassword });
       if (error) {
+        setDbAuthErr(error.message);
         showToast(error.message, 'error');
         return;
       }
       setShowDbAuth(false);
       setSyncError('');
       setDbPassword('');
-      await refreshBlogsFromDb();
-      showToast('Connected to live Supabase database — click Sync All to DB to push local posts');
+      const pushed = await refreshBlogsFromDb(true);
+      showToast(
+        pushed && pushed > 0
+          ? `Connected & pushed ${pushed} local post${pushed === 1 ? '' : 's'} to live database`
+          : 'Connected to live Supabase database'
+      );
     } catch (err: any) {
-      showToast(err?.message || 'Could not sign in to Supabase', 'error');
+      const msg = err?.message || 'Could not sign in to Supabase';
+      setDbAuthErr(msg);
+      showToast(msg, 'error');
     } finally {
       setDbAuthBusy(false);
     }
@@ -1149,6 +1192,77 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSynced
     }
   };
 
+  const dbAuthModal = showDbAuth && !isDbConnected ? (
+    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl border border-gray-200 max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-lg font-bold" style={{ color: NAVY }}>Connect Live Database</h3>
+            <p className="text-xs text-gray-500 mt-1">
+              Sign in once with your Supabase admin account to automatically push local-only posts live across all browsers.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowDbAuth(false)}
+            className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+            aria-label="Close modal"
+          >
+            <X size={18} />
+          </button>
+        </div>
+        {dbAuthErr && (
+          <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+            <AlertCircle size={15} className="flex-shrink-0" />
+            <span>{dbAuthErr}</span>
+          </div>
+        )}
+        <form onSubmit={handleDbSignIn} className="space-y-3">
+          <div>
+            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Admin Email</label>
+            <input
+              type="email"
+              required
+              value={dbEmail}
+              onChange={(e) => setDbEmail(e.target.value)}
+              placeholder="admin@enkaprime.com"
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 bg-gray-50 text-gray-800 focus:outline-none focus:border-yellow-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Password</label>
+            <input
+              type="password"
+              required
+              autoFocus
+              value={dbPassword}
+              onChange={(e) => setDbPassword(e.target.value)}
+              placeholder="Enter your Supabase admin password"
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 bg-gray-50 text-gray-800 focus:outline-none focus:border-yellow-500"
+            />
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowDbAuth(false)}
+              className="px-4 py-2.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={dbAuthBusy}
+              className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white disabled:opacity-60"
+              style={{ background: NAVY }}
+            >
+              {dbAuthBusy ? 'Connecting & Syncing...' : 'Sign In & Sync Live'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  ) : null;
+
   if (editing) {
     const isExisting = blogs.some((b: any) => b.id === form.id);
     const previewSlug = slugifyBlogTitle(form.slug || form.title || '') || 'your-article-slug';
@@ -1164,6 +1278,7 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSynced
 
     return (
       <div className="max-w-4xl space-y-5">
+        {dbAuthModal}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
@@ -1387,7 +1502,7 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSynced
           ) : (
             <button
               type="button"
-              onClick={() => setShowDbAuth((v) => !v)}
+              onClick={() => setShowDbAuth((v: boolean) => !v)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
             >
               <Database size={14} style={{ color: NAVY }} />
@@ -1422,34 +1537,7 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSynced
         </div>
       )}
 
-      {showDbAuth && !isDbConnected && (
-        <form onSubmit={handleDbSignIn} className="bg-white rounded-2xl border border-gray-200 p-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5 shadow-sm">
-          <input
-            type="email"
-            required
-            value={dbEmail}
-            onChange={(e) => setDbEmail(e.target.value)}
-            placeholder="Supabase admin email"
-            className="px-3 py-2 text-xs sm:text-sm rounded-lg border border-gray-200 bg-gray-50 text-gray-800 focus:outline-none focus:border-yellow-500"
-          />
-          <input
-            type="password"
-            required
-            value={dbPassword}
-            onChange={(e) => setDbPassword(e.target.value)}
-            placeholder="Supabase admin password"
-            className="px-3 py-2 text-xs sm:text-sm rounded-lg border border-gray-200 bg-gray-50 text-gray-800 focus:outline-none focus:border-yellow-500"
-          />
-          <button
-            type="submit"
-            disabled={dbAuthBusy}
-            className="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold text-white disabled:opacity-60"
-            style={{ background: NAVY }}
-          >
-            {dbAuthBusy ? 'Signing in...' : 'Sign In & Sync'}
-          </button>
-        </form>
-      )}
+      {dbAuthModal}
 
       {/* Filter & Search Bar */}
       <div className="bg-white rounded-2xl border border-gray-100 p-3 sm:p-4 flex flex-col sm:flex-row gap-3 sm:items-center justify-between shadow-sm">
@@ -1523,9 +1611,20 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSynced
                     {pub ? 'Published' : 'Draft'}
                   </span>
                   {pub && !inLiveDb && (
-                    <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-red-50 text-red-600">
-                      Local Only (Not in Live DB)
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!isDbConnected) {
+                          setShowDbAuth(true);
+                        } else {
+                          handleSyncAllToDb();
+                        }
+                      }}
+                      className="text-[10px] px-2 py-0.5 rounded font-bold bg-red-50 text-red-600 hover:bg-red-100 underline decoration-dotted cursor-pointer"
+                      title="Click to connect Live DB and publish this article across all browsers"
+                    >
+                      Local Only (Not in Live DB) · Fix Now
+                    </button>
                   )}
                   <span className="text-[10px] text-gray-400">
                     {formatBlogDate(b.published_at)} · {getReadingTime(b.content || '')} min read
