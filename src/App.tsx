@@ -1,10 +1,20 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Menu, X, Phone, Mail, MapPin,
-  CheckCircle, ChevronDown, Database, Tag, ShieldCheck, GraduationCap,
+  CheckCircle, ChevronDown, Database, Tag, ShieldCheck, GraduationCap, ShieldAlert, Briefcase,
   Facebook, Linkedin, MessageCircle
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
+import {
+  SITE_DEFAULT_SETTINGS,
+  DEFAULT_SERVICES_LIST,
+  CmsService,
+  fetchSiteSettingsFromSupabase,
+  fetchServicesFromSupabase,
+  parseServicesMeta,
+  mergeServiceWithMeta,
+  sortCmsServices,
+} from './lib/cms';
 import Home from './pages/Home';
 import Services from './pages/Services';
 import ServiceDetail from './pages/ServiceDetail';
@@ -23,12 +33,30 @@ const NAV_LINKS = [
   { label: 'Contact Us', href: 'contact' },
 ];
 
-const SERVICE_DROPDOWN = [
-  { label: 'Records Digitalisation', sub: 'Document Management Systems', href: 'service-records', icon: Database },
-  { label: 'Asset Tagging', sub: 'Asset Register Development', href: 'service-asset', icon: Tag },
-  { label: 'ISO Implementation', sub: 'Compliance Support', href: 'service-iso', icon: ShieldCheck },
-  { label: 'Training & Capacity Building', sub: 'Corporate Learning Programmes', href: 'training', icon: GraduationCap },
-];
+const SERVICE_ICON_BY_SLUG: Record<string, any> = {
+  'system-safety': ShieldAlert,
+  iso: ShieldCheck,
+  training: GraduationCap,
+  records: Database,
+  asset: Tag,
+};
+
+function getServiceNavTarget(slug: string): string {
+  if (slug === 'training') return 'training';
+  return `service-${slug}`;
+}
+
+function renderSplitGoldTitle(fullTitle: string) {
+  const words = fullTitle.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= 1) return fullTitle;
+  const splitAt = words.length >= 4 ? words.length - 2 : words.length - 1;
+  return (
+    <>
+      {words.slice(0, splitAt).join(' ')}{' '}
+      <span style={{ color: GOLD }}>{words.slice(splitAt).join(' ')}</span>
+    </>
+  );
+}
 
 const GOLD = '#C9A84C';
 const NAVY = '#0F2044';
@@ -64,22 +92,22 @@ function ContactPage({
 }: ContactPageProps) {
   return (
     <div className="min-h-screen bg-white font-sans pt-20">
-      <section className="relative py-14 sm:py-20 overflow-hidden">
+      <section className="relative py-16 sm:py-24 overflow-hidden">
         <div className="absolute inset-0">
           <img
-            src={dbSettings.contact_hero_image || "https://images.pexels.com/photos/3808517/pexels-photo-3808517.jpeg"}
-            alt="Contact"
-            className="w-full h-full object-cover"
+            src={dbSettings.contact_hero_image || SITE_DEFAULT_SETTINGS.contact_hero_image}
+            alt="Professionals in consultation meeting"
+            className="w-full h-full object-cover object-[center_20%]"
           />
-          <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${NAVY}95, ${NAVY}85)` }} />
+          <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${NAVY}D9, ${NAVY}B8)` }} />
         </div>
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 relative z-10">
-          <h1 className="text-4xl md:text-6xl font-bold text-white mb-4 drop-shadow-lg">
-            {dbSettings.contact_page_title || "Let's Start a"} <span style={{ color: GOLD }}>Conversation</span>
+          <h1 className="text-3xl sm:text-4xl md:text-6xl font-bold text-white mb-4 drop-shadow-lg max-w-4xl leading-tight">
+            {renderSplitGoldTitle(dbSettings.contact_page_title || SITE_DEFAULT_SETTINGS.contact_page_title)}
           </h1>
-          <p className="text-blue-100 text-lg sm:text-xl max-w-3xl drop-shadow-md">
-            {dbSettings.contact_page_subtitle || 'Contact us today to discuss your training needs.'}
+          <p className="text-blue-100 text-base sm:text-xl max-w-3xl drop-shadow-md leading-relaxed">
+            {dbSettings.contact_page_subtitle || SITE_DEFAULT_SETTINGS.contact_page_subtitle}
           </p>
         </div>
       </section>
@@ -96,8 +124,7 @@ function ContactPage({
                 We're Here<br />to Help
               </h2>
               <p className="text-gray-600 mb-10 leading-relaxed">
-                All training programmes are delivered in-house. Contact us to discuss scheduling,
-                customisation, and pricing for your organisation.
+                Contact our consulting and advisory team to discuss system safety, human factors, management systems, training &amp; capacity building, records digitalisation or asset register development for your organisation.
               </p>
 
               <div className="space-y-4">
@@ -224,8 +251,9 @@ export default function App() {
     };
   }, []);
 
-  // Database-driven data
-  const [dbSettings, setDbSettings] = useState<Record<string, string>>({});
+  // Database-driven data (Word-doc defaults -> local fallback -> Supabase live DB)
+  const [dbSettings, setDbSettings] = useState<Record<string, string>>(() => ({ ...SITE_DEFAULT_SETTINGS }));
+  const [dbServices, setDbServices] = useState<CmsService[]>(() => DEFAULT_SERVICES_LIST);
 
   const bannerConfig = (() => {
     const defaults = {
@@ -254,21 +282,65 @@ export default function App() {
   }, [showBanner]);
 
   const loadPublicData = useCallback(async () => {
-    // Load from localStorage first (set by Admin local/mock mode)
-    const localSettingsRaw = localStorage.getItem('local_settings');
+    // 1. Hydrate from local cache only if there are pending offline admin edits
+    const hasUnsyncedSettings = localStorage.getItem('enka_settings_dirty') === 'true';
     const localMap: Record<string, string> = {};
-    if (localSettingsRaw) {
-      try {
-        const parsed = JSON.parse(localSettingsRaw);
-        parsed.forEach((s: any) => { if (s.key) localMap[s.key] = s.value; });
-      } catch (e) { /* ignore */ }
-    }
+    try {
+      const rawMap = localStorage.getItem('local_settings_map');
+      if (rawMap) {
+        Object.assign(localMap, JSON.parse(rawMap));
+      } else {
+        const rawArr = localStorage.getItem('local_settings');
+        if (rawArr) {
+          JSON.parse(rawArr).forEach((s: any) => { if (s?.key) localMap[s.key] = s.value; });
+        }
+      }
+    } catch { /* ignore */ }
 
-    // Always use local settings — mock client returns empty arrays anyway
-    setDbSettings(localMap);
+    let mergedSettings: Record<string, string> = {
+      ...SITE_DEFAULT_SETTINGS,
+      ...(hasUnsyncedSettings ? localMap : {}),
+    };
+
+    // 2. Always fetch live site_settings from Supabase as the authoritative source
+    const { settings: remoteSettings } = await fetchSiteSettingsFromSupabase();
+    if (remoteSettings && Object.keys(remoteSettings).length > 0 && !hasUnsyncedSettings) {
+      mergedSettings = { ...SITE_DEFAULT_SETTINGS, ...remoteSettings };
+    }
+    setDbSettings(mergedSettings);
+
+    // 3. Load services with group & strategic role metadata (live Supabase first)
+    const metaMap = parseServicesMeta(mergedSettings.services_meta);
+    const hasUnsyncedServices = localStorage.getItem('enka_services_dirty') === 'true';
+
+    let loadedServices: CmsService[] | null = null;
+    if (!hasUnsyncedServices) {
+      const { services: remoteServices } = await fetchServicesFromSupabase(true, metaMap);
+      if (remoteServices && remoteServices.length > 0) {
+        loadedServices = remoteServices;
+      }
+    }
+    if (!loadedServices && hasUnsyncedServices) {
+      try {
+        const localSvcRaw = localStorage.getItem('local_services');
+        if (localSvcRaw) {
+          const parsed = JSON.parse(localSvcRaw);
+          const active = parsed
+            .filter((s: any) => s.is_active !== false)
+            .map((s: any) => mergeServiceWithMeta(s, metaMap));
+          if (active.length > 0) loadedServices = sortCmsServices(active);
+        }
+      } catch { /* ignore */ }
+    }
+    setDbServices(loadedServices && loadedServices.length > 0 ? loadedServices : DEFAULT_SERVICES_LIST);
   }, []);
 
-  useEffect(() => { loadPublicData(); }, [loadPublicData]);
+  useEffect(() => {
+    loadPublicData();
+    const onCmsUpdated = () => { loadPublicData(); };
+    window.addEventListener('enka-cms-updated', onCmsUpdated);
+    return () => window.removeEventListener('enka-cms-updated', onCmsUpdated);
+  }, [loadPublicData]);
 
   // One-time migration: push any localStorage visitors & contacts into Supabase
   useEffect(() => {
@@ -601,12 +673,14 @@ export default function App() {
     // Update page title and canonical for SEO (BlogPost manages its own article metadata)
     if (!page.startsWith('blogs/')) {
       const titles: Record<string, string> = {
-        home: 'Enka Prime Consulting Ltd | Business Advisory, Records Digitalisation & Corporate Training',
-        about: 'About Us | Enka Prime Consulting Ltd',
-        services: 'Our Services | Records Digitalisation, Asset Tagging, ISO & Training | Enka Prime',
-        'service-records': 'Records Digitalisation & Document Management | Enka Prime Consulting',
-        'service-asset': 'Asset Tagging & Register Development | Enka Prime Consulting',
-        'service-iso': 'ISO Implementation & Compliance Support | Enka Prime Consulting',
+        home: 'Enka Prime Consulting Ltd | System Safety, Human Factors & Management Systems',
+        about: 'About Enka Prime Consulting Ltd | Systems Thinking & P.R.I.M.E. Approach™',
+        services: 'Our Practice Areas & Services | Enka Prime Consulting Ltd',
+        'service-system-safety': 'System Safety & Human Factors | Enka Prime Consulting Ltd',
+        'service-iso': 'Management Systems & Operational Assurance | Enka Prime Consulting Ltd',
+        'service-management-systems': 'Management Systems & Operational Assurance | Enka Prime Consulting Ltd',
+        'service-records': 'Records Digitalisation & Document Management | Enka Prime Consulting Ltd',
+        'service-asset': 'Asset Tagging & Asset Register Development | Enka Prime Consulting Ltd',
         training: 'Training & Capacity Building | Corporate Programmes | Enka Prime',
         'upcoming-training': 'Training & Capacity Building | Corporate Programmes | Enka Prime',
         programmes: 'Training & Capacity Building | Corporate Programmes | Enka Prime',
@@ -640,17 +714,20 @@ export default function App() {
         return <BlogPost slug={slug} onNavigate={navigate} />;
       }
     }
+    if (currentPage === 'service-management-systems') {
+      return <ServiceDetail serviceKey="iso" services={dbServices} onNavigate={navigate} />;
+    }
+    if (currentPage.startsWith('service-')) {
+      const serviceSlug = currentPage.slice('service-'.length);
+      if (serviceSlug) {
+        return <ServiceDetail serviceKey={serviceSlug} services={dbServices} onNavigate={navigate} />;
+      }
+    }
     switch (currentPage) {
       case 'home':
-        return <Home onNavigate={navigate} settings={dbSettings} />;
+        return <Home onNavigate={navigate} settings={dbSettings} servicesList={dbServices} />;
       case 'services':
-        return <Services onNavigate={navigate} />;
-      case 'service-records':
-        return <ServiceDetail serviceKey="records" onNavigate={navigate} />;
-      case 'service-asset':
-        return <ServiceDetail serviceKey="asset" onNavigate={navigate} />;
-      case 'service-iso':
-        return <ServiceDetail serviceKey="iso" onNavigate={navigate} />;
+        return <Services onNavigate={navigate} servicesList={dbServices} />;
       case 'training':
       case 'upcoming-training':
       case 'programmes':
@@ -673,9 +750,12 @@ export default function App() {
           />
         );
       default:
-        return <Home onNavigate={navigate} settings={dbSettings} />;
+        return <Home onNavigate={navigate} settings={dbSettings} servicesList={dbServices} />;
     }
   };
+
+  const principalNavServices = dbServices.filter((s) => s.service_group === 'principal');
+  const supportingNavServices = dbServices.filter((s) => s.service_group !== 'principal');
 
   const NavBar = () => (
     <nav 
@@ -706,31 +786,62 @@ export default function App() {
                     <ChevronDown size={14} className={`transition-transform duration-200 ${servicesDropdownOpen ? 'rotate-180' : ''}`} />
                   </button>
 
-                  {/* Simple Dropdown */}
+                  {/* Grouped Services Dropdown */}
                   {servicesDropdownOpen && (
                     <div
-                      className="absolute top-full left-0 mt-1 w-64 bg-white rounded-xl shadow-xl border border-gray-100 py-1.5 z-50 animate-fade-in"
-                      style={{ boxShadow: '0 10px 25px rgba(15,32,68,0.08)' }}
+                      className="absolute top-full left-0 mt-1 w-80 bg-white rounded-xl shadow-xl border border-gray-100 py-2 z-50 animate-fade-in"
+                      style={{ boxShadow: '0 10px 25px rgba(15,32,68,0.10)' }}
                     >
-                      {SERVICE_DROPDOWN.map(item => {
-                        const Icon = item.icon;
-                        return (
-                          <button
-                            key={item.href}
-                            onClick={() => { navigate(item.href); setServicesDropdownOpen(false); }}
-                            className="w-full flex items-center gap-3 px-4 py-2.5 text-left text-sm text-gray-700 hover:bg-gray-50 hover:text-custom-secondary transition-colors group"
-                          >
-                            <Icon size={15} className="text-gray-400 group-hover:text-custom-secondary transition-colors" />
-                            <span className="font-semibold">{item.label}</span>
-                          </button>
-                        );
-                      })}
-                      <div className="border-t border-gray-100 my-1"></div>
+                      {principalNavServices.length > 0 && (
+                        <>
+                          <div className="px-4 py-1 text-[10px] font-extrabold tracking-widest uppercase text-custom-secondary">
+                            Principal Consulting Practices
+                          </div>
+                          {principalNavServices.map((svc) => {
+                            const Icon = SERVICE_ICON_BY_SLUG[svc.slug] || ShieldCheck;
+                            return (
+                              <button
+                                key={svc.slug}
+                                onClick={() => { navigate(getServiceNavTarget(svc.slug)); setServicesDropdownOpen(false); }}
+                                className="w-full flex items-start gap-3 px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 hover:text-custom-secondary transition-colors group"
+                              >
+                                <Icon size={15} className="mt-0.5 flex-shrink-0 text-custom-secondary" />
+                                <div>
+                                  <div className="font-semibold leading-snug">{svc.title}</div>
+                                  {svc.strategic_role && <div className="text-[11px] text-gray-400">{svc.strategic_role}</div>}
+                                </div>
+                              </button>
+                            );
+                          })}
+                          <div className="border-t border-gray-100 my-1.5" />
+                        </>
+                      )}
+                      {supportingNavServices.length > 0 && (
+                        <>
+                          <div className="px-4 py-1 text-[10px] font-extrabold tracking-widest uppercase text-gray-400">
+                            Capacity &amp; Supporting Services
+                          </div>
+                          {supportingNavServices.map((svc) => {
+                            const Icon = SERVICE_ICON_BY_SLUG[svc.slug] || Briefcase;
+                            return (
+                              <button
+                                key={svc.slug}
+                                onClick={() => { navigate(getServiceNavTarget(svc.slug)); setServicesDropdownOpen(false); }}
+                                className="w-full flex items-start gap-3 px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 hover:text-custom-secondary transition-colors group"
+                              >
+                                <Icon size={15} className="mt-0.5 flex-shrink-0 text-gray-400 group-hover:text-custom-secondary transition-colors" />
+                                <span className="font-semibold leading-snug">{svc.title}</span>
+                              </button>
+                            );
+                          })}
+                          <div className="border-t border-gray-100 my-1.5" />
+                        </>
+                      )}
                       <button
                         onClick={() => { navigate('services'); setServicesDropdownOpen(false); }}
                         className="w-full px-4 py-2 text-left text-xs font-bold text-custom-primary hover:bg-gray-50 hover:text-custom-secondary transition-colors"
                       >
-                        View All Services
+                        View All 5 Practice Areas →
                       </button>
                     </div>
                   )}
@@ -770,19 +881,36 @@ export default function App() {
         >
           {/* Services section expanded in mobile */}
           <div className="py-2 border-b border-gray-100">
-            <div className="text-[10px] font-extrabold tracking-widest uppercase text-gray-400 mb-3">Services</div>
-            {SERVICE_DROPDOWN.map(item => {
-              const Icon = item.icon;
+            <div className="text-[10px] font-extrabold tracking-widest uppercase text-custom-secondary mb-2">Principal Consulting Practices</div>
+            {principalNavServices.map((svc) => {
+              const Icon = SERVICE_ICON_BY_SLUG[svc.slug] || ShieldCheck;
               return (
                 <button
-                  key={item.href}
-                  onClick={() => { navigate(item.href); setMenuOpen(false); }}
-                  className="flex items-center gap-3 w-full rounded-xl px-3 py-3 text-gray-700 hover:bg-gray-50 hover:text-yellow-600 transition-colors text-left"
+                  key={svc.slug}
+                  onClick={() => { navigate(getServiceNavTarget(svc.slug)); setMenuOpen(false); }}
+                  className="flex items-center gap-3 w-full rounded-xl px-3 py-2.5 text-gray-700 hover:bg-gray-50 hover:text-yellow-600 transition-colors text-left"
                 >
-                  <Icon size={15} className="text-gray-400" />
+                  <Icon size={15} className="text-custom-secondary flex-shrink-0" />
                   <div>
-                    <div className="text-sm font-semibold">{item.label}</div>
-                    <div className="text-[11px] text-gray-400">{item.sub}</div>
+                    <div className="text-sm font-semibold">{svc.title}</div>
+                    {svc.strategic_role && <div className="text-[11px] text-gray-400">{svc.strategic_role}</div>}
+                  </div>
+                </button>
+              );
+            })}
+            <div className="text-[10px] font-extrabold tracking-widest uppercase text-gray-400 mt-3 mb-2">Capacity &amp; Supporting Services</div>
+            {supportingNavServices.map((svc) => {
+              const Icon = SERVICE_ICON_BY_SLUG[svc.slug] || Briefcase;
+              return (
+                <button
+                  key={svc.slug}
+                  onClick={() => { navigate(getServiceNavTarget(svc.slug)); setMenuOpen(false); }}
+                  className="flex items-center gap-3 w-full rounded-xl px-3 py-2.5 text-gray-700 hover:bg-gray-50 hover:text-yellow-600 transition-colors text-left"
+                >
+                  <Icon size={15} className="text-gray-400 flex-shrink-0" />
+                  <div>
+                    <div className="text-sm font-semibold">{svc.title}</div>
+                    {svc.strategic_role && <div className="text-[11px] text-gray-400">{svc.strategic_role}</div>}
                   </div>
                 </button>
               );

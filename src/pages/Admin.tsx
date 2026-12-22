@@ -3,11 +3,39 @@ import {
   LayoutDashboard, Home, Info, Briefcase, GraduationCap, BookOpen,
   Phone, Settings, LogOut, Menu, X, Save, Plus, Trash2, Edit3,
   Image as ImageIcon, Users, Eye, CheckCircle, AlertCircle,
-  Mail, Clock, Download, ExternalLink, Search, Globe, Database, RefreshCw
+  Mail, Clock, Download, ExternalLink, Search, Globe, Database, RefreshCw,
+  ArrowUp, ArrowDown, Layers, Compass
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { uploadImageToStorage } from '../lib/storage';
 import { DEFAULT_PROGRAMMES } from '../lib/defaults';
+import {
+  SITE_DEFAULT_SETTINGS,
+  DEFAULT_SERVICES_LIST,
+  DEFAULT_TRAININGS_LIST,
+  DEFAULT_PRIME_CORE_VALUES,
+  DEFAULT_PRIME_SYSTEMS_APPROACH,
+  parsePrimeItems,
+  parseServicesMeta,
+  mergeServiceWithMeta,
+  sortCmsServices,
+  createUuid,
+  fetchSiteSettingsFromSupabase,
+  upsertSiteSettingsToSupabase,
+  fetchServicesFromSupabase,
+  upsertServiceToSupabase,
+  deleteServiceFromSupabase,
+  fetchTrainingsFromSupabase,
+  upsertTrainingToSupabase,
+  deleteTrainingFromSupabase,
+  fetchProgrammesFromSupabase,
+  upsertProgrammeToSupabase,
+  deleteProgrammeFromSupabase,
+  CmsService,
+  PrimeItem,
+  ServiceGroup,
+  ServiceMeta,
+} from '../lib/cms';
 import {
   FALLBACK_BLOGS,
   slugifyBlogTitle,
@@ -70,80 +98,10 @@ function imgToDataUrl(file: File): Promise<string> {
   });
 }
 
-// ── default data ─────────────────────────────────────────────────────────────
-const DEFAULT_SETTINGS: Record<string, string> = {
-  // Hero
-  hero_image: '/company1.jpg',
-  hero_slides: JSON.stringify([
-    '/company1.jpg',
-    'https://images.pexels.com/photos/3182812/pexels-photo-3182812.jpeg?auto=compress&cs=tinysrgb&w=1600',
-    'https://images.pexels.com/photos/3769021/pexels-photo-3769021.jpeg?auto=compress&cs=tinysrgb&w=1600',
-    'https://images.pexels.com/photos/3184291/pexels-photo-3184291.jpeg?auto=compress&cs=tinysrgb&w=1600',
-  ]),
-  hero_title: 'Empowering People.',
-  hero_badge_text: 'June 2026 Training Programmes Now Open',
-  hero_description: 'Enka Prime Consulting delivers world-class, in-house corporate training across leadership, finance, safety, digital skills and professional development — transforming organisations from within.',
-  hero_rotator_words: 'Performance, Systems, Compliance, Capability, Accountability',
-  // CTA
-  cta_title: 'Discover Our',
-  cta_discipline_highlight: 'Service Pillars',
-  cta_description: 'Four integrated service pillars designed to strengthen systems, improve compliance, and build organisational capacity.',
-  // About
-  about_title: 'Who We Are',
-  about_subtitle: 'Since Day One',
-  about_description: 'Enka Prime Consulting Ltd is a professional services and organisational improvement firm dedicated to helping organisations strengthen operational systems, improve compliance, enhance accountability, and build workforce capability.',
-  about_extended: 'Founded on the principle that sustainable organisational performance depends on strong systems, we combine practical implementation expertise with structured capacity-building methodologies.',
-  about_bullets: 'Records Digitalisation & Document Management Systems, Asset Tagging and Asset Register Development, ISO Implementation and Audit Support, Training and Capacity Building',
-  about_pull_quote: 'We do not simply deliver training or isolated services — we help organisations build the systems, structures, and capabilities that drive long-term performance and institutional resilience.',
-  // Contact
-  contact_email: 'info@enkaprime.com',
-  contact_phone: '0200 769 146',
-  // Download Banner — on by default
-  download_banner: JSON.stringify({
-    is_active: true,
-    link_text: 'Click here',
-    text: 'to download the 2026 Enka Prime Training Calendar',
-    cta_link: '',
-    file_data: '',
-    file_name: '',
-  }),
-  contact_location: 'In-House — Nationwide Delivery',
-  // Footer
-  footer_tagline: 'Empowering People. Enhancing Performance. Delivering Excellence.',
-};
-
-const DEFAULT_SERVICES = [
-  { id: uid(), slug: 'records', title: 'Records Digitalisation', tagline: 'Turning paper trails into structured, searchable digital intelligence.', short_description: 'Structured digital records, document workflows, metadata tagging, and secure retrieval systems.', long_description: 'We transform paper-based filing systems into structured, searchable digital archives. Our team handles document classification, metadata design, access controls, and full EDMS configuration.', image_url: 'https://images.pexels.com/photos/7688336/pexels-photo-7688336.jpeg', is_active: true, sort_order: 1,
-    components: ['Records audit and classification framework', 'Digital scanning and metadata tagging of physical records', 'Document Management System (DMS) design and implementation', 'Workflow automation for document routing and approvals', 'Access control and permission-based document security', 'Retention schedule development and archiving policies', 'Staff training on DMS usage and document protocols'],
-    pain_points: ['Thousands of physical files with no systematic organisation', 'Wasted hours searching for contracts, reports, or financial records', 'Lost or misplaced documents creating compliance and audit risks', 'No version control — staff working from outdated documents', 'Remote teams unable to access records quickly or securely', 'No retention policy — accumulation of irrelevant or obsolete files'],
-    solutions: ['Conduct a full records audit to classify, prioritise and categorise all documents', 'Design a structured folder taxonomy aligned with your organisational functions', 'Implement a cloud-based or on-premise DMS tailored to your infrastructure', 'Configure automated workflows for approvals, reviews and retention triggers', 'Establish role-based access to protect sensitive information', 'Develop a records management policy and train staff on adoption'],
-    benefits: ['Instant document retrieval — reducing search time by up to 80%', 'Full audit trail with version history and access logs', 'Improved compliance readiness for regulatory inspections', 'Secure remote access for distributed teams', 'Reduced storage costs by eliminating duplicate and redundant records', 'Greater organisational confidence and operational continuity'],
-  },
-  { id: uid(), slug: 'asset', title: 'Asset Tagging & Registers', tagline: 'Full visibility over every asset — from acquisition to disposal.', short_description: 'Physical asset verification, barcode or QR tagging, register development, and lifecycle visibility.', long_description: 'Complete asset lifecycle management from physical enumeration through tagging, register build, and ongoing custodian tracking. Integrates with accounting systems for accurate depreciation.', image_url: 'https://images.pexels.com/photos/6169668/pexels-photo-6169668.jpeg', is_active: true, sort_order: 2,
-    components: ['Physical asset verification and condition assessment', 'Barcode or QR code tagging of all identified assets', 'Asset register design and population in structured format', 'Asset categorisation by class, location, cost centre and status', 'Integration with financial systems and depreciation schedules', 'Disposals, write-offs, and asset movement tracking protocols', 'Staff training on asset management procedures'],
-    pain_points: ['No centralised register of what the organisation owns or where it is', 'Inability to reconcile physical assets with financial statements', 'Assets reported lost, stolen or "missing" with no tracking trail', 'Overstated or understated asset values due to lack of data', 'Annual audits delayed or failed because of incomplete asset records', 'No lifecycle tracking — assets replaced unnecessarily or used past useful life'],
-    solutions: ['Deploy a physical verification team to locate and document all assets', 'Apply durable barcode or QR labels to every identified item', 'Build a structured asset register capturing all required metadata', "Align asset data with your finance team's chart of accounts", 'Implement movement and disposal protocols to keep records current', 'Provide a digital dashboard for real-time asset status monitoring'],
-    benefits: ['A clean, complete and accurate asset register ready for audits', 'Dramatic reduction in asset losses and unaccountable disposals', 'Better financial reporting with correct depreciation calculations', 'Faster, cleaner audit processes — both internal and external', 'Informed procurement decisions based on real asset lifecycle data', 'Improved accountability across departments and locations'],
-  },
-  { id: uid(), slug: 'iso', title: 'ISO Implementation Support', tagline: 'Structured frameworks that build trust, reduce risk, and prove quality.', short_description: 'Gap assessments, process documentation, internal audit support, and ISO-aligned systems.', long_description: 'End-to-end ISO implementation covering gap analysis, policy writing, process documentation, internal audit training, and management review facilitation across ISO 9001, 27001, and 45001.', image_url: 'https://images.pexels.com/photos/5716001/pexels-photo-5716001.jpeg', is_active: true, sort_order: 3,
-    components: ['ISO gap analysis against relevant standard (ISO 9001, 14001, 45001, 27001)', 'Implementation roadmap and project management support', 'Documented quality management system (QMS) development', 'Process mapping and standard operating procedures (SOPs)', 'Internal audit programme design and execution', 'Corrective and preventive action (CAPA) systems', 'Pre-certification audit support and certification readiness review'],
-    pain_points: ['Unclear processes — staff operating from informal habits rather than defined procedures', 'Repeated errors and rework with no root cause analysis system', 'Clients or funders demanding ISO certification as a contract requirement', 'Failed or inconclusive audits due to incomplete documentation', 'Regulatory non-conformances with no structured corrective system', 'Leadership unsure of how to begin or sustain a compliance framework'],
-    solutions: ["Conduct a gap analysis to establish your baseline and identify what's missing", 'Develop a realistic, phased implementation plan from gap to certification', 'Build all required documentation — quality manual, SOPs, forms, registers', 'Train your internal team to run and maintain the management system', 'Conduct internal audits to validate conformance before certification', 'Provide ongoing support through the certification body audit process'],
-    benefits: ['Internationally recognised certification that builds client and investor confidence', 'Consistent, repeatable processes that reduce errors and rework', 'A structured framework for continuous improvement', 'Demonstrated compliance with legal, regulatory and contractual requirements', 'Competitive advantage in procurement and tendering processes', 'Reduced operational risk and improved organisational resilience'],
-  },
-  { id: uid(), slug: 'training', title: 'Training & Capacity Building', tagline: 'Workforce capability that sticks.', short_description: 'Custom in-house programmes that strengthen workforce capability, compliance culture, and performance.', long_description: 'Bespoke corporate training across leadership, customer service, HSE, finance, digital skills and professional development — all delivered in-house at your premises.', image_url: 'https://images.pexels.com/photos/3184291/pexels-photo-3184291.jpeg', is_active: true, sort_order: 4,
-    components: ['Training needs assessment and gap analysis', 'Customised programme design aligned to organisational goals', 'In-house delivery at your premises by experienced facilitators', 'Leadership and management development programmes', 'Customer service excellence training', 'Health, Safety & Environment (HSE) training', 'Finance for non-finance managers', 'Digital literacy and tools training', 'Post-training evaluation and impact measurement'],
-    pain_points: ['Generic off-the-shelf training that does not address real workplace challenges', 'Staff attending public workshops with no follow-up or application', 'Leadership skills gaps causing poor team performance', 'Poor customer service affecting retention and reputation', 'Compliance gaps due to untrained staff', 'High cost of sending multiple staff to external training venues'],
-    solutions: ['Conduct a training needs analysis before designing any programme', "Develop bespoke content using your organisation's real scenarios and language", 'Deliver training in-house to maximise contextual relevance and group learning', 'Use practical, skills-based methodologies rather than passive lecture formats', 'Provide facilitator guides and participant workbooks for knowledge retention', 'Offer post-training coaching and follow-up assessments on request'],
-    benefits: ['Directly applicable skills that transfer to the workplace immediately', 'Consistent training quality across all departments and locations', 'Cost-efficient delivery — one fee covers your entire team', 'Improved employee engagement and retention through investment in growth', 'Measurable performance improvement within 90 days of training', 'A culture of continuous learning embedded across the organisation'],
-  },
-];
-
-const DEFAULT_TRAININGS = [
-  { id: uid(), title: 'Advanced Records Management & Digitalisation', short_summary: 'Master the transition from physical to digital records.', synopsis: 'Covers EDMS configuration, metadata design, access controls, and audit compliance.', image_url: 'https://images.pexels.com/photos/7688336/pexels-photo-7688336.jpeg', category: 'Digital', duration: '3 Days', is_active: true, sort_order: 1 },
-  { id: uid(), title: 'Executive Leadership & Corporate Governance', short_summary: 'Empower senior management with strategic tools.', synopsis: 'Strategic planning, ethical oversight, risk management, and succession planning.', image_url: 'https://images.pexels.com/photos/3184418/pexels-photo-3184418.jpeg', category: 'Leadership', duration: '3 Days', is_active: true, sort_order: 2 },
-  { id: uid(), title: 'Customer Service Excellence', short_summary: 'Turn frontline staff into loyalty builders.', synopsis: 'EQ, active listening, complaint handling, and brand representation.', image_url: 'https://images.pexels.com/photos/3184298/pexels-photo-3184298.jpeg', category: 'Customer Service', duration: '2 Days', is_active: true, sort_order: 3 },
-];
+// ── default data aliases from shared CMS ──────────────────────────────────────
+const DEFAULT_SETTINGS = SITE_DEFAULT_SETTINGS;
+const DEFAULT_SERVICES = DEFAULT_SERVICES_LIST;
+const DEFAULT_TRAININGS = DEFAULT_TRAININGS_LIST;
 
 // ── sub-components ────────────────────────────────────────────────────────────
 function Toast({ msg, type }: { msg: string; type: 'success' | 'error' }) {
@@ -276,6 +234,12 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
   const [dbSession, setDbSession] = useState<any>(null);
   const [dbSyncedSlugs, setDbSyncedSlugs] = useState<Set<string>>(new Set());
   const [showDbAuthModal, setShowDbAuthModal] = useState(false);
+  const [globalDbEmail, setGlobalDbEmail] = useState('admin@enkaprime.com');
+  const [globalDbPassword, setGlobalDbPassword] = useState('');
+  const [globalDbBusy, setGlobalDbBusy] = useState(false);
+  const [globalDbErr, setGlobalDbErr] = useState('');
+  const [cmsSyncing, setCmsSyncing] = useState(false);
+  const [settingsVersion, setSettingsVersion] = useState(0);
   const [tab, setTab] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
@@ -284,32 +248,116 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
   const [settings, setSettings] = useState<Record<string, string>>(() => ({
     ...DEFAULT_SETTINGS, ...ls.get('local_settings_map', {}),
   }));
-  const [services, setServices] = useState<any[]>(() => ls.get('local_services', DEFAULT_SERVICES));
+  const [services, setServices] = useState<CmsService[]>(() => {
+    const raw = ls.get('local_services', DEFAULT_SERVICES);
+    return sortCmsServices(raw.map((s: any) => mergeServiceWithMeta(s)));
+  });
   const [blogs, setBlogs] = useState<any[]>(() => ls.get('local_blogs_cms', ls.get('local_blogs', FALLBACK_BLOGS)));
   const [trainings, setTrainings] = useState<any[]>(() => ls.get('local_trainings', DEFAULT_TRAININGS));
-  const [contacts] = useState<any[]>(() => ls.get('local_contacts', []));
+  const [contacts, setContacts] = useState<any[]>(() => ls.get('local_contacts', []));
   const [visitors, setVisitors] = useState<any[]>(() => ls.get('local_visitors', []));
   const [programmes, setProgrammes] = useState<any[]>(() => ls.get('local_programmes', DEFAULT_PROGRAMMES));
 
   const showToast = useCallback((msg: string, type: 'success' | 'error' = 'success') => {
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 3500);
+    setTimeout(() => setToast(null), 3800);
   }, []);
 
-  const saveSettings = useCallback((updates: Record<string, string>) => {
+  const persistServicesMeta = useCallback(async (list: CmsService[], baseSettings?: Record<string, string>) => {
+    const metaObj: Record<string, ServiceMeta> = {};
+    list.forEach((svc) => {
+      if (!svc.slug) return;
+      metaObj[svc.slug] = {
+        group: svc.service_group === 'principal' ? 'principal' : 'supporting',
+        strategic_role: svc.strategic_role || '',
+        ...(svc.governance_note ? { governance_note: svc.governance_note } : {}),
+      };
+    });
+    const metaJson = JSON.stringify(metaObj);
+    const merged = { ...(baseSettings || settings), services_meta: metaJson };
+    setSettings(merged);
+    ls.set('local_settings_map', merged);
+    ls.set('local_settings', Object.entries(merged).map(([k, v]) => ({ key: k, value: v })));
+    return upsertSiteSettingsToSupabase({ services_meta: metaJson });
+  }, [settings]);
+
+  const saveSettings = useCallback(async (updates: Record<string, string>): Promise<boolean> => {
     const next = { ...settings, ...updates };
     setSettings(next);
+    setSettingsVersion((v) => v + 1);
     const okMap = ls.set('local_settings_map', next);
     const arr = Object.entries(next).map(([k, v]) => ({ key: k, value: v }));
     const okArr = ls.set('local_settings', arr);
-    if (!okMap || !okArr) {
-      showToast('Browser storage quota exceeded — could not save all settings locally.', 'error');
-      return;
-    }
-    showToast('Changes saved');
-  }, [settings, showToast]);
+    window.dispatchEvent(new Event('enka-cms-updated'));
 
-  const saveServices = (s: any[]) => { setServices(s); ls.set('local_services', s); };
+    if (!okMap || !okArr) {
+      showToast('Browser storage quota exceeded — trying live database sync.', 'error');
+    }
+
+    const { ok, error } = await upsertSiteSettingsToSupabase(updates);
+    if (ok) {
+      localStorage.removeItem('enka_settings_dirty');
+      showToast('Saved & synced to live database');
+      return true;
+    }
+
+    localStorage.setItem('enka_settings_dirty', 'true');
+    if (!dbSession?.user) setShowDbAuthModal(true);
+    showToast(`Saved locally only — connect Live DB to publish (${error || 'auth required'})`, 'error');
+    return false;
+  }, [settings, dbSession, showToast]);
+
+  const saveServices = useCallback(async (
+    nextRaw: CmsService[],
+    changedItems?: CmsService[],
+    deletedService?: CmsService
+  ): Promise<boolean> => {
+    const sorted = sortCmsServices(nextRaw.map((item) => mergeServiceWithMeta(item)));
+    setServices(sorted);
+    ls.set('local_services', sorted);
+    window.dispatchEvent(new Event('enka-cms-updated'));
+
+    let syncErrorMsg = '';
+    if (deletedService) {
+      const delRes = await deleteServiceFromSupabase(deletedService);
+      if (!delRes.ok && delRes.error) syncErrorMsg = delRes.error;
+    }
+
+    const targets = changedItems && changedItems.length > 0 ? changedItems : sorted;
+    const syncedBySlug = new Map<string, CmsService>();
+    for (const item of targets) {
+      const res = await upsertServiceToSupabase(item);
+      if (res.data && !res.error) {
+        syncedBySlug.set(res.data.slug, mergeServiceWithMeta({ ...item, ...res.data }));
+      } else if (res.error) {
+        syncErrorMsg = res.error;
+      }
+    }
+
+    if (syncedBySlug.size > 0) {
+      const reconciled = sortCmsServices(sorted.map((s) => syncedBySlug.get(s.slug) || s));
+      setServices(reconciled);
+      ls.set('local_services', reconciled);
+    }
+
+    const metaRes = await persistServicesMeta(sorted);
+    if (!metaRes.ok && metaRes.error && !syncErrorMsg) {
+      syncErrorMsg = metaRes.error;
+    }
+
+    if (syncErrorMsg) {
+      localStorage.setItem('enka_services_dirty', 'true');
+      if (!dbSession?.user) setShowDbAuthModal(true);
+      showToast(`Saved services locally only — connect Live DB (${syncErrorMsg})`, 'error');
+      return false;
+    }
+
+    localStorage.removeItem('enka_services_dirty');
+    window.dispatchEvent(new Event('enka-cms-updated'));
+    showToast(deletedService ? 'Service deleted from live database' : 'Services saved & synced to live database');
+    return true;
+  }, [dbSession, persistServicesMeta, showToast]);
+
   const saveBlogs = useCallback((b: any[]): boolean => {
     setBlogs(b);
     const okCms = ls.set('local_blogs_cms', b);
@@ -332,12 +380,82 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
     window.dispatchEvent(new Event('enka-blogs-updated'));
     return okCms && okPub;
   }, []);
-  const saveTrainings = (t: any[]) => { setTrainings(t); ls.set('local_trainings', t); };
-  const saveProgrammes = (p: any[]) => { setProgrammes(p); ls.set('local_programmes', p); };
+
+  const saveTrainings = useCallback(async (
+    nextList: any[],
+    changedItem?: any,
+    deletedId?: string
+  ): Promise<boolean> => {
+    setTrainings(nextList);
+    ls.set('local_trainings', nextList);
+    window.dispatchEvent(new Event('enka-cms-updated'));
+
+    let errMsg = '';
+    if (deletedId) {
+      const delRes = await deleteTrainingFromSupabase(deletedId);
+      if (!delRes.ok && delRes.error) errMsg = delRes.error;
+    }
+    if (changedItem) {
+      const res = await upsertTrainingToSupabase(changedItem);
+      if (res.data && !res.error) {
+        const synced = nextList.map((t) => (t.id === changedItem.id ? res.data : t));
+        setTrainings(synced);
+        ls.set('local_trainings', synced);
+      } else if (res.error) {
+        errMsg = res.error;
+      }
+    }
+
+    if (errMsg) {
+      localStorage.setItem('enka_trainings_dirty', 'true');
+      if (!dbSession?.user) setShowDbAuthModal(true);
+      showToast(`Saved locally only — connect Live DB (${errMsg})`, 'error');
+      return false;
+    }
+    localStorage.removeItem('enka_trainings_dirty');
+    showToast(deletedId ? 'Course deleted from live database' : 'Training course saved & synced live');
+    return true;
+  }, [dbSession, showToast]);
+
+  const saveProgrammes = useCallback(async (
+    nextList: any[],
+    changedItem?: any,
+    deletedItem?: any
+  ): Promise<boolean> => {
+    setProgrammes(nextList);
+    ls.set('local_programmes', nextList);
+    window.dispatchEvent(new Event('enka-cms-updated'));
+
+    let errMsg = '';
+    if (deletedItem) {
+      const delRes = await deleteProgrammeFromSupabase(deletedItem);
+      if (!delRes.ok && delRes.error) errMsg = delRes.error;
+    }
+    if (changedItem) {
+      const res = await upsertProgrammeToSupabase(changedItem);
+      if (res.data && !res.error) {
+        const synced = nextList.map((p) => (p.code === res.data.code || p.id === changedItem.id ? res.data : p));
+        setProgrammes(synced);
+        ls.set('local_programmes', synced);
+      } else if (res.error) {
+        errMsg = res.error;
+      }
+    }
+
+    if (errMsg) {
+      localStorage.setItem('enka_programmes_dirty', 'true');
+      if (!dbSession?.user) setShowDbAuthModal(true);
+      showToast(`Saved locally only — connect Live DB (${errMsg})`, 'error');
+      return false;
+    }
+    localStorage.removeItem('enka_programmes_dirty');
+    showToast(deletedItem ? 'Programme deleted from live database' : 'Programme saved & synced live');
+    return true;
+  }, [dbSession, showToast]);
 
   const refreshBlogsFromDb = useCallback(async (autoPushUnsynced = false) => {
     const { blogs: dbRows } = await fetchAllBlogsForAdmin();
-    if (!dbRows) return;
+    if (!dbRows) return 0;
 
     const syncedSet = new Set<string>(
       dbRows.map((row) => normalizeSlug(row.slug || row.id)).filter(Boolean)
@@ -346,7 +464,6 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
     const localRows: any[] = ls.get('local_blogs_cms', ls.get('local_blogs', []));
     const mergedMap = new Map<string, any>();
 
-    // Seed with DB rows first, then keep any unsynced local-only rows (e.g. created offline)
     for (const row of dbRows) {
       const key = normalizeSlug(row.slug || row.id);
       if (key) mergedMap.set(key, row);
@@ -370,7 +487,7 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
     }
 
     setDbSyncedSlugs(syncedSet);
-    if (mergedMap.size === 0) return;
+    if (mergedMap.size === 0) return pushedCount;
 
     const merged = Array.from(mergedMap.values());
     setBlogs(merged);
@@ -381,6 +498,111 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
     }
     return pushedCount;
   }, []);
+
+  const refreshAllCmsFromDb = useCallback(async (autoPushDirty = false) => {
+    setCmsSyncing(true);
+    try {
+      // 1. Site settings
+      const settingsDirty = localStorage.getItem('enka_settings_dirty') === 'true';
+      if (autoPushDirty && settingsDirty) {
+        const localMap = ls.get('local_settings_map', {});
+        const res = await upsertSiteSettingsToSupabase(localMap);
+        if (res.ok) localStorage.removeItem('enka_settings_dirty');
+      }
+      const { settings: remoteSettings } = await fetchSiteSettingsFromSupabase();
+      const stillSettingsDirty = localStorage.getItem('enka_settings_dirty') === 'true';
+      const activeSettings = stillSettingsDirty
+        ? { ...DEFAULT_SETTINGS, ...(remoteSettings || {}), ...ls.get('local_settings_map', {}) }
+        : { ...DEFAULT_SETTINGS, ...(remoteSettings || {}) };
+      setSettings(activeSettings);
+      setSettingsVersion((v) => v + 1);
+      if (!stillSettingsDirty) {
+        ls.set('local_settings_map', activeSettings);
+        ls.set('local_settings', Object.entries(activeSettings).map(([k, v]) => ({ key: k, value: v })));
+      }
+
+      // 2. Services
+      const metaMap = parseServicesMeta(activeSettings.services_meta);
+      const servicesDirty = localStorage.getItem('enka_services_dirty') === 'true';
+      if (autoPushDirty && servicesDirty) {
+        const localSvcs: any[] = ls.get('local_services', []);
+        let allSvcsOk = true;
+        for (const s of localSvcs) {
+          const r = await upsertServiceToSupabase(s);
+          if (r.error) allSvcsOk = false;
+        }
+        if (allSvcsOk) localStorage.removeItem('enka_services_dirty');
+      }
+      const { services: remoteServices } = await fetchServicesFromSupabase(false, metaMap);
+      if (localStorage.getItem('enka_services_dirty') !== 'true') {
+        const list = remoteServices && remoteServices.length > 0
+          ? remoteServices
+          : sortCmsServices(DEFAULT_SERVICES.map((s) => mergeServiceWithMeta(s, metaMap)));
+        setServices(list);
+        ls.set('local_services', list);
+      }
+
+      // 3. Trainings
+      if (autoPushDirty && localStorage.getItem('enka_trainings_dirty') === 'true') {
+        const localTr: any[] = ls.get('local_trainings', []);
+        let trOk = true;
+        for (const t of localTr) {
+          const r = await upsertTrainingToSupabase(t);
+          if (r.error) trOk = false;
+        }
+        if (trOk) localStorage.removeItem('enka_trainings_dirty');
+      }
+      const { trainings: remoteTrainings } = await fetchTrainingsFromSupabase(false);
+      if (localStorage.getItem('enka_trainings_dirty') !== 'true' && remoteTrainings && remoteTrainings.length > 0) {
+        setTrainings(remoteTrainings);
+        ls.set('local_trainings', remoteTrainings);
+      }
+
+      // 4. Programmes
+      if (autoPushDirty && localStorage.getItem('enka_programmes_dirty') === 'true') {
+        const localPr: any[] = ls.get('local_programmes', []);
+        let prOk = true;
+        for (const p of localPr) {
+          const r = await upsertProgrammeToSupabase(p);
+          if (r.error) prOk = false;
+        }
+        if (prOk) localStorage.removeItem('enka_programmes_dirty');
+      }
+      const { programmes: remoteProgs } = await fetchProgrammesFromSupabase(false);
+      if (localStorage.getItem('enka_programmes_dirty') !== 'true' && remoteProgs && remoteProgs.length > 0) {
+        setProgrammes(remoteProgs);
+        ls.set('local_programmes', remoteProgs);
+      }
+
+      // 5. Contacts & Visitors (read when authenticated)
+      if (autoPushDirty) {
+        try {
+          const { data: contactRows } = await supabase
+            .from('contact_submissions')
+            .select('*')
+            .order('created_at', { ascending: true });
+          if (contactRows && contactRows.length > 0) {
+            setContacts(contactRows.map((c: any) => ({ ...c, time: c.created_at || c.time })));
+          }
+          const { data: visitRows } = await supabase
+            .from('page_visits')
+            .select('*')
+            .order('visited_at', { ascending: true })
+            .limit(500);
+          if (visitRows && visitRows.length > 0) {
+            setVisitors(visitRows.map((v: any) => ({ ...v, time: v.visited_at || v.time })));
+          }
+        } catch { /* ignore */ }
+      }
+
+      // 6. Blogs
+      const pushedBlogs = await refreshBlogsFromDb(autoPushDirty);
+      window.dispatchEvent(new Event('enka-cms-updated'));
+      return pushedBlogs || 0;
+    } finally {
+      setCmsSyncing(false);
+    }
+  }, [refreshBlogsFromDb]);
 
   // Listen for Supabase Auth session
   useEffect(() => {
@@ -400,9 +622,40 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
 
   useEffect(() => {
     if (authed) {
-      refreshBlogsFromDb(Boolean(dbSession?.user));
+      refreshAllCmsFromDb(Boolean(dbSession?.user));
     }
-  }, [authed, dbSession, refreshBlogsFromDb]);
+  }, [authed, dbSession, refreshAllCmsFromDb]);
+
+  const handleGlobalDbConnect = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGlobalDbBusy(true);
+    setGlobalDbErr('');
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: globalDbEmail.trim(),
+        password: globalDbPassword,
+      });
+      if (error) {
+        setGlobalDbErr(error.message);
+        showToast(error.message, 'error');
+        return;
+      }
+      setShowDbAuthModal(false);
+      setGlobalDbPassword('');
+      const pushedBlogs = (await refreshAllCmsFromDb(true)) || 0;
+      showToast(
+        pushedBlogs > 0
+          ? `Connected to live DB & synced ${pushedBlogs} local post${pushedBlogs === 1 ? '' : 's'}`
+          : 'Connected & synced with live database'
+      );
+    } catch (err: any) {
+      const msg = err?.message || 'Could not sign in to live database';
+      setGlobalDbErr(msg);
+      showToast(msg, 'error');
+    } finally {
+      setGlobalDbBusy(false);
+    }
+  };
 
   // track visitor on mount
   useEffect(() => {
@@ -565,14 +818,20 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
           <h1 className="font-bold text-base sm:text-lg truncate" style={{ color: NAVY }}>{TABS.find(t => t.id === tab)?.label}</h1>
           <div className="flex items-center gap-2 flex-shrink-0">
             {dbSession?.user ? (
-              <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-green-50 text-green-700 border border-green-200">
-                <span className="w-2 h-2 rounded-full bg-green-500" />
-                Live DB Connected
-              </span>
+              <button
+                type="button"
+                disabled={cmsSyncing}
+                onClick={() => refreshAllCmsFromDb(true).then(() => showToast('Synced latest content with live database'))}
+                className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-green-50 text-green-700 border border-green-200 hover:bg-green-100 transition-colors"
+                title="Connected to live Supabase DB — click to refresh & sync"
+              >
+                <span className={`w-2 h-2 rounded-full bg-green-500 ${cmsSyncing ? 'animate-ping' : ''}`} />
+                <span className="hidden sm:inline">{cmsSyncing ? 'Syncing...' : 'Live DB Connected'}</span>
+              </button>
             ) : (
               <button
                 type="button"
-                onClick={() => { setTab('blogs'); setShowDbAuthModal(true); }}
+                onClick={() => setShowDbAuthModal(true)}
                 className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 transition-colors"
               >
                 <Database size={13} />
@@ -586,10 +845,81 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
           </div>
         </header>
 
+        {showDbAuthModal && !dbSession?.user && (
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl border border-gray-200 max-w-md w-full p-6 shadow-2xl space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-bold" style={{ color: NAVY }}>Connect Live Database</h3>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Sign in once with your Supabase admin account so all page edits, services, trainings and blogs save directly to the live database.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowDbAuthModal(false)}
+                  className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+                  aria-label="Close modal"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              {globalDbErr && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+                  <AlertCircle size={15} className="flex-shrink-0" />
+                  <span>{globalDbErr}</span>
+                </div>
+              )}
+              <form onSubmit={handleGlobalDbConnect} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Admin Email</label>
+                  <input
+                    type="email"
+                    required
+                    value={globalDbEmail}
+                    onChange={(e) => setGlobalDbEmail(e.target.value)}
+                    placeholder="admin@enkaprime.com"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 bg-gray-50 text-gray-800 focus:outline-none focus:border-yellow-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Password</label>
+                  <input
+                    type="password"
+                    required
+                    autoFocus
+                    value={globalDbPassword}
+                    onChange={(e) => setGlobalDbPassword(e.target.value)}
+                    placeholder="Enter your Supabase admin password"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 bg-gray-50 text-gray-800 focus:outline-none focus:border-yellow-500"
+                  />
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowDbAuthModal(false)}
+                    className="px-4 py-2.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={globalDbBusy}
+                    className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white disabled:opacity-60"
+                    style={{ background: NAVY }}
+                  >
+                    {globalDbBusy ? 'Connecting & Syncing...' : 'Sign In & Sync Live'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
         <div className="flex-1 p-4 sm:p-6 overflow-y-auto">
           {tab === 'dashboard' && <DashboardTab services={services} blogs={blogs} trainings={trainings} contacts={contacts} visitors={visitors} setTab={setTab} />}
-          {tab === 'home' && <HomeTab settings={settings} saveSettings={saveSettings} />}
-          {tab === 'about' && <AboutTab settings={settings} saveSettings={saveSettings} />}
+          {tab === 'home' && <HomeTab key={`home-${settingsVersion}`} settings={settings} saveSettings={saveSettings} />}
+          {tab === 'about' && <AboutTab key={`about-${settingsVersion}`} settings={settings} saveSettings={saveSettings} />}
           {tab === 'services' && <ServicesTab services={services} saveServices={saveServices} showToast={showToast} />}
           {tab === 'trainings' && <TrainingsTab trainings={trainings} saveTrainings={saveTrainings} showToast={showToast} />}
           {tab === 'programmes' && <ProgrammesTab programmes={programmes} saveProgrammes={saveProgrammes} showToast={showToast} />}
@@ -602,15 +932,14 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
               dbSession={dbSession}
               dbSyncedSlugs={dbSyncedSlugs}
               setDbSyncedSlugs={setDbSyncedSlugs}
-              refreshBlogsFromDb={refreshBlogsFromDb}
               showDbAuth={showDbAuthModal}
               setShowDbAuth={setShowDbAuthModal}
             />
           )}
-          {tab === 'contact' && <ContactTab settings={settings} saveSettings={saveSettings} contacts={contacts} />}
-          {tab === 'banner' && <BannerTab settings={settings} saveSettings={saveSettings} />}
+          {tab === 'contact' && <ContactTab key={`contact-${settingsVersion}`} settings={settings} saveSettings={saveSettings} contacts={contacts} />}
+          {tab === 'banner' && <BannerTab key={`banner-${settingsVersion}`} settings={settings} saveSettings={saveSettings} />}
           {tab === 'visitors' && <VisitorsTab visitors={visitors} contacts={contacts} />}
-          {tab === 'settings' && <SiteSettingsTab settings={settings} saveSettings={saveSettings} />}
+          {tab === 'settings' && <SiteSettingsTab key={`settings-${settingsVersion}`} settings={settings} saveSettings={saveSettings} />}
         </div>
       </main>
     </div>
@@ -757,27 +1086,112 @@ function HomeTab({ settings, saveSettings }: any) {
 }
 
 // ── ABOUT TAB ─────────────────────────────────────────────────────────────────
+function PrimeItemsEditor({
+  title,
+  subtitle,
+  icon: Icon,
+  items,
+  onChange,
+}: {
+  title: string;
+  subtitle: string;
+  icon: any;
+  items: PrimeItem[];
+  onChange: (next: PrimeItem[]) => void;
+}) {
+  const updateRow = (idx: number, patch: Partial<PrimeItem>) => {
+    const next = items.map((row, i) => (i === idx ? { ...row, ...patch } : row));
+    onChange(next);
+  };
+
+  return (
+    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-4">
+      <div className="flex items-start gap-2.5 border-b pb-3">
+        <Icon size={18} className="mt-0.5 flex-shrink-0" style={{ color: GOLD }} />
+        <div>
+          <h3 className="font-bold text-sm uppercase tracking-wider text-gray-600">{title}</h3>
+          <p className="text-xs text-gray-400 mt-0.5">{subtitle}</p>
+        </div>
+      </div>
+      <div className="space-y-3">
+        {items.map((item, idx) => (
+          <div key={idx} className="p-4 rounded-xl border border-gray-100 bg-gray-50 space-y-2.5">
+            <div className="grid grid-cols-12 gap-2.5">
+              <div className="col-span-3 sm:col-span-2">
+                <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Letter</label>
+                <input
+                  type="text"
+                  maxLength={3}
+                  value={item.letter}
+                  onChange={(e) => updateRow(idx, { letter: e.target.value })}
+                  className="w-full px-3 py-2 text-sm font-black text-center rounded-lg border border-gray-200 bg-white text-gray-800 focus:outline-none focus:border-yellow-400"
+                />
+              </div>
+              <div className="col-span-9 sm:col-span-10">
+                <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Heading / Name</label>
+                <input
+                  type="text"
+                  value={item.title}
+                  onChange={(e) => updateRow(idx, { title: e.target.value })}
+                  className="w-full px-3 py-2 text-sm font-semibold rounded-lg border border-gray-200 bg-white text-gray-800 focus:outline-none focus:border-yellow-400"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold text-gray-400 uppercase mb-1">Description</label>
+              <textarea
+                rows={2}
+                value={item.description}
+                onChange={(e) => updateRow(idx, { description: e.target.value })}
+                className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 bg-white text-gray-800 focus:outline-none focus:border-yellow-400"
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function AboutTab({ settings, saveSettings }: any) {
   const [form, setForm] = useState({ ...settings });
   const s = (k: string) => form[k] || '';
   const set = (k: string, v: string) => setForm((f: any) => ({ ...f, [k]: v }));
+
+  const coreValues = parsePrimeItems(form.prime_core_values, DEFAULT_PRIME_CORE_VALUES);
+  const primeApproach = parsePrimeItems(form.prime_systems_approach, DEFAULT_PRIME_SYSTEMS_APPROACH);
+
   return (
     <div className="space-y-6 max-w-3xl">
       <Section title="About Page Hero">
         <ImageUpload label="About Hero Image" value={s('about_hero_image')} onChange={v => set('about_hero_image', v)} />
-        <Field label="Page Title" value={s('about_page_title') || 'About Enka Prime'} onChange={v => set('about_page_title', v)} />
-        <Field label="Subtitle" value={s('about_page_subtitle') || 'Transforming organisations through world-class training.'} onChange={v => set('about_page_subtitle', v)} />
+        <Field label="Page Title" value={s('about_page_title')} onChange={v => set('about_page_title', v)} />
+        <Field label="Subtitle" value={s('about_page_subtitle')} onChange={v => set('about_page_subtitle', v)} />
       </Section>
       <Section title="Our Story Section">
-        <Field label="Heading" value={s('about_title')} onChange={v => set('about_title', v)} />
-        <Field label="Main Description" value={s('about_description')} onChange={v => set('about_description', v)} multiline rows={5} />
-        <Field label="Extended Description" value={s('about_extended')} onChange={v => set('about_extended', v)} multiline rows={4} />
-        <Field label="Tagline" value={s('about_tagline') || 'Empowering People. Enhancing Performance.'} onChange={v => set('about_tagline', v)} />
+        <Field label="Heading" value={s('about_story_heading')} onChange={v => set('about_story_heading', v)} />
+        <Field label="Main Description" value={s('about_story_description')} onChange={v => set('about_story_description', v)} multiline rows={6} />
+        <Field label="Extended Description" value={s('about_story_extended')} onChange={v => set('about_story_extended', v)} multiline rows={6} />
+        <Field label="Tagline" value={s('about_tagline')} onChange={v => set('about_tagline', v)} />
       </Section>
       <Section title="Mission & Vision">
-        <Field label="Mission Statement" value={s('about_mission') || 'To deliver practical, world-class training that transforms workplace performance.'} onChange={v => set('about_mission', v)} multiline rows={3} />
-        <Field label="Vision Statement" value={s('about_vision') || 'To be the leading organisational improvement firm in West Africa.'} onChange={v => set('about_vision', v)} multiline rows={3} />
+        <Field label="Mission Statement" value={s('about_mission')} onChange={v => set('about_mission', v)} multiline rows={3} />
+        <Field label="Vision Statement" value={s('about_vision')} onChange={v => set('about_vision', v)} multiline rows={3} />
       </Section>
+      <PrimeItemsEditor
+        title="Our PRIME Core Values"
+        subtitle="Displayed on both the Homepage and About Page."
+        icon={Compass}
+        items={coreValues}
+        onChange={(next) => set('prime_core_values', JSON.stringify(next))}
+      />
+      <PrimeItemsEditor
+        title="Our P.R.I.M.E. Systems Approach™"
+        subtitle="SHELL-informed methodology showcased across Homepage and About Page."
+        icon={Layers}
+        items={primeApproach}
+        onChange={(next) => set('prime_systems_approach', JSON.stringify(next))}
+      />
       <SaveBar onSave={() => saveSettings(form)} />
     </div>
   );
@@ -787,33 +1201,128 @@ function AboutTab({ settings, saveSettings }: any) {
 function ServicesTab({ services, saveServices, showToast }: any) {
   const [editing, setEditing] = useState<any | null>(null);
   const [form, setForm] = useState<any>({});
+  const [saving, setSaving] = useState(false);
 
-  const openEdit = (svc: any) => { setEditing(svc); setForm({ ...svc }); };
-  const openNew = () => { const n = { id: uid(), slug: '', title: '', tagline: '', short_description: '', long_description: '', image_url: '', is_active: true, sort_order: services.length + 1, components: [], pain_points: [], solutions: [], benefits: [] }; setEditing(n); setForm(n); };
+  const openEdit = (svc: CmsService) => { setEditing(svc); setForm({ ...svc }); };
+  const openNew = () => {
+    const n: CmsService = {
+      id: createUuid(),
+      slug: '',
+      title: '',
+      tagline: '',
+      short_description: '',
+      long_description: '',
+      image_url: '',
+      is_active: true,
+      sort_order: services.length + 1,
+      service_group: 'supporting',
+      strategic_role: 'Supporting operational service',
+      governance_note: '',
+      components: [],
+      pain_points: [],
+      solutions: [],
+      benefits: [],
+    };
+    setEditing(n);
+    setForm(n);
+  };
 
-  const handleSave = () => {
-    const updated = services.find((s: any) => s.id === form.id)
-      ? services.map((s: any) => s.id === form.id ? form : s)
-      : [...services, form];
-    saveServices(updated);
+  const handleSave = async () => {
+    if (!(form.title || '').trim()) {
+      showToast('Please enter a service title', 'error');
+      return;
+    }
+    const cleanSlug = (form.slug || form.title || '')
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+    if (!cleanSlug) {
+      showToast('Please enter a valid slug', 'error');
+      return;
+    }
+
+    const nextSvc: CmsService = mergeServiceWithMeta({
+      ...form,
+      slug: cleanSlug,
+      id: form.id || createUuid(),
+    });
+
+    const exists = services.some((s: CmsService) => s.id === nextSvc.id || s.slug === nextSvc.slug);
+    const updated = exists
+      ? services.map((s: CmsService) => (s.id === nextSvc.id || s.slug === nextSvc.slug ? nextSvc : s))
+      : [...services, nextSvc];
+
+    setSaving(true);
+    await saveServices(updated, [nextSvc]);
+    setSaving(false);
     setEditing(null);
-    showToast('Service saved');
   };
 
-  const handleDelete = (id: string) => {
-    if (!confirm('Delete this service?')) return;
-    saveServices(services.filter((s: any) => s.id !== id));
-    showToast('Deleted');
+  const handleDelete = async (svc: CmsService) => {
+    if (!confirm(`Delete "${svc.title}"?`)) return;
+    await saveServices(
+      services.filter((s: CmsService) => s.id !== svc.id && s.slug !== svc.slug),
+      undefined,
+      svc
+    );
   };
 
-  const toggleActive = (id: string) => {
-    saveServices(services.map((s: any) => s.id === id ? { ...s, is_active: !s.is_active } : s));
+  const toggleActive = async (svc: CmsService) => {
+    const toggled = { ...svc, is_active: !svc.is_active };
+    const updated = services.map((s: CmsService) => (s.slug === svc.slug ? toggled : s));
+    await saveServices(updated, [toggled]);
+  };
+
+  const moveWithinGroup = async (group: ServiceGroup, indexInGroup: number, direction: -1 | 1) => {
+    const groupList = services.filter((s: CmsService) => s.service_group === group);
+    const targetIdx = indexInGroup + direction;
+    if (targetIdx < 0 || targetIdx >= groupList.length) return;
+
+    const reorderedGroup = [...groupList];
+    const [moved] = reorderedGroup.splice(indexInGroup, 1);
+    reorderedGroup.splice(targetIdx, 0, moved);
+
+    const otherGroup = services.filter((s: CmsService) => s.service_group !== group);
+    const combined = group === 'principal'
+      ? [...reorderedGroup, ...otherGroup]
+      : [...otherGroup, ...reorderedGroup];
+
+    const normalized = combined.map((item, idx) => ({ ...item, sort_order: idx + 1 }));
+    await saveServices(normalized, normalized);
   };
 
   if (editing) return (
     <div className="max-w-2xl space-y-5">
       <button onClick={() => setEditing(null)} className="text-sm font-semibold text-gray-500 hover:text-gray-800 flex items-center gap-1">← Back to Services</button>
       <h2 className="text-xl font-bold" style={{ color: NAVY }}>{form.id && services.find((s: any) => s.id === form.id) ? 'Edit Service' : 'New Service'}</h2>
+      <Section title="Hierarchy & Classification">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider">Practice Group</label>
+            <select
+              value={form.service_group || 'supporting'}
+              onChange={(e) => setForm((f: any) => ({ ...f, service_group: e.target.value as ServiceGroup }))}
+              className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 focus:outline-none focus:border-yellow-400 bg-white text-gray-800"
+            >
+              <option value="principal">Principal Consulting Practice</option>
+              <option value="supporting">Capacity Development &amp; Supporting Service</option>
+            </select>
+          </div>
+          <Field
+            label="Strategic Role Label"
+            value={form.strategic_role || ''}
+            onChange={(v) => setForm((f: any) => ({ ...f, strategic_role: v }))}
+          />
+        </div>
+        <Field
+          label="Engagement Governance / Qualification Note (optional)"
+          value={form.governance_note || ''}
+          onChange={(v) => setForm((f: any) => ({ ...f, governance_note: v }))}
+          multiline
+          rows={2}
+        />
+      </Section>
       <Section title="Service Details">
         <ImageUpload label="Service Image" value={form.image_url || ''} onChange={v => setForm((f: any) => ({ ...f, image_url: v }))} />
         <Field label="Title" value={form.title || ''} onChange={v => setForm((f: any) => ({ ...f, title: v }))} />
@@ -822,7 +1331,7 @@ function ServicesTab({ services, saveServices, showToast }: any) {
         <Field label="Short Description" value={form.short_description || ''} onChange={v => setForm((f: any) => ({ ...f, short_description: v }))} multiline rows={3} />
         <Field label="Full Description" value={form.long_description || ''} onChange={v => setForm((f: any) => ({ ...f, long_description: v }))} multiline rows={6} />
         <label className="flex items-center gap-2 text-sm font-semibold text-gray-600 cursor-pointer">
-          <input type="checkbox" checked={form.is_active} onChange={e => setForm((f: any) => ({ ...f, is_active: e.target.checked }))} className="w-4 h-4 accent-yellow-500" />
+          <input type="checkbox" checked={form.is_active !== false} onChange={e => setForm((f: any) => ({ ...f, is_active: e.target.checked }))} className="w-4 h-4 accent-yellow-500" />
           Active (visible on site)
         </label>
       </Section>
@@ -831,39 +1340,84 @@ function ServicesTab({ services, saveServices, showToast }: any) {
       <ArrayEditor label="Our Approach (How Enka Prime Intervenes)" items={form.solutions || []} onChange={v => setForm((f: any) => ({ ...f, solutions: v }))} />
       <ArrayEditor label="Benefits & Outcomes" items={form.benefits || []} onChange={v => setForm((f: any) => ({ ...f, benefits: v }))} />
       <div className="flex gap-3">
-        <button onClick={handleSave} className="px-6 py-2.5 rounded-xl text-white font-bold" style={{ background: NAVY }}>Save Service</button>
+        <button disabled={saving} onClick={handleSave} className="px-6 py-2.5 rounded-xl text-white font-bold disabled:opacity-60" style={{ background: NAVY }}>
+          {saving ? 'Saving & Syncing...' : 'Save & Sync Live'}
+        </button>
         <button onClick={() => setEditing(null)} className="px-6 py-2.5 rounded-xl border border-gray-200 text-gray-600 font-bold">Cancel</button>
       </div>
     </div>
   );
 
-  return (
-    <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <h2 className="text-xl font-bold" style={{ color: NAVY }}>Services ({services.length})</h2>
-        <button onClick={openNew} className="flex items-center gap-2 px-4 py-2 rounded-xl text-white text-sm font-bold" style={{ background: NAVY }}>
-          <Plus size={16} /> Add Service
-        </button>
+  const principalGroup = services.filter((s: CmsService) => s.service_group === 'principal');
+  const supportingGroup = services.filter((s: CmsService) => s.service_group !== 'principal');
+
+  const renderGroupList = (group: ServiceGroup, label: string, items: CmsService[]) => (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between px-1">
+        <h3 className="text-xs font-extrabold uppercase tracking-widest" style={{ color: group === 'principal' ? GOLD : '#6b7280' }}>
+          {label} ({items.length})
+        </h3>
       </div>
-      {services.map((s: any) => (
-        <div key={s.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex gap-4 items-center">
-          <div className="w-16 h-16 rounded-xl overflow-hidden flex-shrink-0 bg-gray-100">
+      {items.map((s: CmsService, idx: number) => (
+        <div key={s.slug || s.id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 flex flex-col sm:flex-row gap-4 sm:items-center">
+          <div className="w-full sm:w-16 h-32 sm:h-16 rounded-xl overflow-hidden flex-shrink-0 bg-gray-100">
             {s.image_url && <img src={s.image_url} alt={s.title} className="w-full h-full object-cover" />}
           </div>
           <div className="flex-1 min-w-0">
-            <div className="font-bold text-gray-800">{s.title}</div>
-            <div className="text-xs text-gray-400 mt-0.5">{s.short_description?.slice(0, 80)}...</div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-gray-800">{s.title}</span>
+              {s.strategic_role && (
+                <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                  {s.strategic_role}
+                </span>
+              )}
+            </div>
+            <div className="text-xs text-gray-400 mt-0.5 line-clamp-2">{s.short_description}</div>
           </div>
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <button onClick={() => toggleActive(s.id)}
+          <div className="flex items-center gap-1.5 flex-shrink-0 justify-end">
+            <button
+              type="button"
+              disabled={idx === 0}
+              onClick={() => moveWithinGroup(group, idx, -1)}
+              title="Move Up"
+              className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-30"
+            >
+              <ArrowUp size={14} className="text-gray-600" />
+            </button>
+            <button
+              type="button"
+              disabled={idx === items.length - 1}
+              onClick={() => moveWithinGroup(group, idx, 1)}
+              title="Move Down"
+              className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-30"
+            >
+              <ArrowDown size={14} className="text-gray-600" />
+            </button>
+            <button onClick={() => toggleActive(s)}
               className={`px-3 py-1 rounded-full text-xs font-bold ${s.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
               {s.is_active ? 'Active' : 'Hidden'}
             </button>
             <button onClick={() => openEdit(s)} className="p-2 rounded-lg hover:bg-gray-100 transition-colors"><Edit3 size={15} className="text-gray-500" /></button>
-            <button onClick={() => handleDelete(s.id)} className="p-2 rounded-lg hover:bg-red-50 transition-colors"><Trash2 size={15} className="text-red-400" /></button>
+            <button onClick={() => handleDelete(s)} className="p-2 rounded-lg hover:bg-red-50 transition-colors"><Trash2 size={15} className="text-red-400" /></button>
           </div>
         </div>
       ))}
+    </div>
+  );
+
+  return (
+    <div className="space-y-6 max-w-4xl">
+      <div className="flex flex-wrap justify-between items-center gap-3">
+        <div>
+          <h2 className="text-xl font-bold" style={{ color: NAVY }}>Services &amp; Practice Hierarchy ({services.length})</h2>
+          <p className="text-xs text-gray-400 mt-0.5">Reorder services within their group or edit details — every save syncs directly to the live DB.</p>
+        </div>
+        <button onClick={openNew} className="flex items-center gap-2 px-4 py-2 rounded-xl text-white text-sm font-bold" style={{ background: NAVY }}>
+          <Plus size={16} /> Add Service
+        </button>
+      </div>
+      {renderGroupList('principal', '1. Principal Consulting Practices', principalGroup)}
+      {renderGroupList('supporting', '2. Capacity Development & Supporting Services', supportingGroup)}
     </div>
   );
 }
@@ -874,21 +1428,23 @@ function TrainingsTab({ trainings, saveTrainings, showToast }: any) {
   const [form, setForm] = useState<any>({});
 
   const openEdit = (t: any) => { setEditing(t); setForm({ ...t }); };
-  const openNew = () => { const n = { id: uid(), title: '', short_summary: '', synopsis: '', image_url: '', category: 'Leadership', duration: '2 Days', is_active: true, sort_order: trainings.length + 1 }; setEditing(n); setForm(n); };
+  const openNew = () => { const n = { id: createUuid(), title: '', short_summary: '', synopsis: '', image_url: '', category: 'Leadership', duration: '2 Days', is_active: true, sort_order: trainings.length + 1 }; setEditing(n); setForm(n); };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (!(form.title || '').trim()) {
+      showToast('Course title is required', 'error');
+      return;
+    }
     const updated = trainings.find((t: any) => t.id === form.id)
       ? trainings.map((t: any) => t.id === form.id ? form : t)
       : [...trainings, form];
-    saveTrainings(updated);
+    await saveTrainings(updated, form);
     setEditing(null);
-    showToast('Training saved');
   };
 
-  const handleDelete = (id: string) => {
-    if (!confirm('Delete?')) return;
-    saveTrainings(trainings.filter((t: any) => t.id !== id));
-    showToast('Deleted');
+  const handleDelete = async (id: string) => {
+    if (!confirm('Delete this course?')) return;
+    await saveTrainings(trainings.filter((t: any) => t.id !== id), undefined, id);
   };
 
   const CATS = ['Leadership', 'Customer Service', 'HSE', 'Finance', 'Digital', 'General'];
@@ -953,7 +1509,7 @@ function TrainingsTab({ trainings, saveTrainings, showToast }: any) {
 }
 
 // ── BLOGS TAB ─────────────────────────────────────────────────────────────────
-function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSyncedSlugs, setDbSyncedSlugs, refreshBlogsFromDb, showDbAuth, setShowDbAuth }: any) {
+function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSyncedSlugs, setDbSyncedSlugs, showDbAuth, setShowDbAuth }: any) {
   const [editing, setEditing] = useState<any | null>(null);
   const [form, setForm] = useState<any>({});
   const [slugTouched, setSlugTouched] = useState(false);
@@ -962,42 +1518,9 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSynced
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState('');
-  const [dbEmail, setDbEmail] = useState('admin@enkaprime.com');
-  const [dbPassword, setDbPassword] = useState('');
-  const [dbAuthBusy, setDbAuthBusy] = useState(false);
-  const [dbAuthErr, setDbAuthErr] = useState('');
 
   const CATS = ['Training', 'Leadership', 'Compliance', 'Digital', 'Services', 'General'];
   const isDbConnected = Boolean(dbSession?.user);
-
-  const handleDbSignIn = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setDbAuthBusy(true);
-    setDbAuthErr('');
-    try {
-      const { error } = await supabase.auth.signInWithPassword({ email: dbEmail.trim(), password: dbPassword });
-      if (error) {
-        setDbAuthErr(error.message);
-        showToast(error.message, 'error');
-        return;
-      }
-      setShowDbAuth(false);
-      setSyncError('');
-      setDbPassword('');
-      const pushed = await refreshBlogsFromDb(true);
-      showToast(
-        pushed && pushed > 0
-          ? `Connected & pushed ${pushed} local post${pushed === 1 ? '' : 's'} to live database`
-          : 'Connected to live Supabase database'
-      );
-    } catch (err: any) {
-      const msg = err?.message || 'Could not sign in to Supabase';
-      setDbAuthErr(msg);
-      showToast(msg, 'error');
-    } finally {
-      setDbAuthBusy(false);
-    }
-  };
 
   const handleDbSignOut = async () => {
     await supabase.auth.signOut();
@@ -1192,77 +1715,6 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSynced
     }
   };
 
-  const dbAuthModal = showDbAuth && !isDbConnected ? (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-gray-200 max-w-md w-full p-6 shadow-2xl space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-lg font-bold" style={{ color: NAVY }}>Connect Live Database</h3>
-            <p className="text-xs text-gray-500 mt-1">
-              Sign in once with your Supabase admin account to automatically push local-only posts live across all browsers.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowDbAuth(false)}
-            className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600"
-            aria-label="Close modal"
-          >
-            <X size={18} />
-          </button>
-        </div>
-        {dbAuthErr && (
-          <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
-            <AlertCircle size={15} className="flex-shrink-0" />
-            <span>{dbAuthErr}</span>
-          </div>
-        )}
-        <form onSubmit={handleDbSignIn} className="space-y-3">
-          <div>
-            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Admin Email</label>
-            <input
-              type="email"
-              required
-              value={dbEmail}
-              onChange={(e) => setDbEmail(e.target.value)}
-              placeholder="admin@enkaprime.com"
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 bg-gray-50 text-gray-800 focus:outline-none focus:border-yellow-500"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Password</label>
-            <input
-              type="password"
-              required
-              autoFocus
-              value={dbPassword}
-              onChange={(e) => setDbPassword(e.target.value)}
-              placeholder="Enter your Supabase admin password"
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 bg-gray-50 text-gray-800 focus:outline-none focus:border-yellow-500"
-            />
-          </div>
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setShowDbAuth(false)}
-              className="px-4 py-2.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={dbAuthBusy}
-              className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white disabled:opacity-60"
-              style={{ background: NAVY }}
-            >
-              {dbAuthBusy ? 'Connecting & Syncing...' : 'Sign In & Sync Live'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  ) : null;
-
   if (editing) {
     const isExisting = blogs.some((b: any) => b.id === form.id);
     const previewSlug = slugifyBlogTitle(form.slug || form.title || '') || 'your-article-slug';
@@ -1278,7 +1730,6 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSynced
 
     return (
       <div className="max-w-4xl space-y-5">
-        {dbAuthModal}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
@@ -1536,8 +1987,6 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSynced
           </button>
         </div>
       )}
-
-      {dbAuthModal}
 
       {/* Filter & Search Bar */}
       <div className="bg-white rounded-2xl border border-gray-100 p-3 sm:p-4 flex flex-col sm:flex-row gap-3 sm:items-center justify-between shadow-sm">
@@ -2034,25 +2483,33 @@ function ProgrammesTab({ programmes, saveProgrammes, showToast }: any) {
 
   const openEdit = (p: any) => { setEditing(p); setForm({ ...p }); };
   const openNew = () => {
-    const n = { id: uid(), code: '', title: '', days: 1, category: 'General', description: '', upcoming_date: '', is_active: true, is_featured: false };
+    const n = { id: createUuid(), code: '', title: '', days: 1, category: 'General', description: '', upcoming_date: '', is_active: true, is_featured: false };
     setEditing(n); setForm(n);
   };
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!form.code?.trim() || !form.title?.trim()) { showToast('Code and title are required', 'error'); return; }
-    const updated = programmes.find((p: any) => p.id === form.id)
-      ? programmes.map((p: any) => p.id === form.id ? form : p)
+    const updated = programmes.find((p: any) => p.id === form.id || p.code === form.code)
+      ? programmes.map((p: any) => (p.id === form.id || p.code === form.code) ? form : p)
       : [...programmes, form];
-    saveProgrammes(updated);
+    await saveProgrammes(updated, form);
     setEditing(null);
-    showToast('Programme saved');
   };
-  const handleDelete = (id: string) => {
+  const handleDelete = async (p: any) => {
     if (!confirm('Delete this programme?')) return;
-    saveProgrammes(programmes.filter((p: any) => p.id !== id));
-    showToast('Deleted');
+    await saveProgrammes(programmes.filter((item: any) => item.id !== p.id && item.code !== p.code), undefined, p);
   };
-  const toggleActive = (id: string) => saveProgrammes(programmes.map((p: any) => p.id === id ? { ...p, is_active: !p.is_active } : p));
-  const toggleFeatured = (id: string) => saveProgrammes(programmes.map((p: any) => p.id === id ? { ...p, is_featured: !p.is_featured } : p));
+  const toggleActive = async (id: string) => {
+    const target = programmes.find((p: any) => p.id === id);
+    if (!target) return;
+    const next = { ...target, is_active: !target.is_active };
+    await saveProgrammes(programmes.map((p: any) => p.id === id ? next : p), next);
+  };
+  const toggleFeatured = async (id: string) => {
+    const target = programmes.find((p: any) => p.id === id);
+    if (!target) return;
+    const next = { ...target, is_featured: !target.is_featured };
+    await saveProgrammes(programmes.map((p: any) => p.id === id ? next : p), next);
+  };
 
   const filtered = filterCat === 'All' ? programmes : programmes.filter((p: any) => p.category === filterCat);
 
@@ -2143,7 +2600,7 @@ function ProgrammesTab({ programmes, saveProgrammes, showToast }: any) {
                 {p.is_active ? 'On' : 'Off'}
               </button>
               <button onClick={() => openEdit(p)} className="p-1.5 rounded-lg hover:bg-gray-100"><Edit3 size={14} className="text-gray-500" /></button>
-              <button onClick={() => handleDelete(p.id)} className="p-1.5 rounded-lg hover:bg-red-50"><Trash2 size={14} className="text-red-400" /></button>
+              <button onClick={() => handleDelete(p)} className="p-1.5 rounded-lg hover:bg-red-50"><Trash2 size={14} className="text-red-400" /></button>
             </div>
           </div>
         ))}

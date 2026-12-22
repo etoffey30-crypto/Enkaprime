@@ -73,33 +73,33 @@ export default function Training({ onNavigate }: TrainingProps) {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      // Load training courses (localStorage first, then Supabase, then built-in fallback)
-      const localTrainings = localStorage.getItem('local_trainings');
-      if (localTrainings) {
-        const parsed = JSON.parse(localTrainings);
-        setTrainings(parsed.filter((t: any) => t.is_active !== false));
-      } else {
-        try {
-          const trainRes = await supabase.from('trainings').select('*').eq('is_active', true).order('sort_order');
-          setTrainings(trainRes.data && trainRes.data.length > 0 ? trainRes.data : FALLBACK_TRAININGS);
-        } catch {
-          setTrainings(FALLBACK_TRAININGS);
+      const trainingsDirty = localStorage.getItem('enka_trainings_dirty') === 'true';
+      let loadedTrainings: any[] | null = null;
+      if (!trainingsDirty) {
+        const trainRes = await supabase.from('trainings').select('*').eq('is_active', true).order('sort_order');
+        if (trainRes.data && trainRes.data.length > 0) loadedTrainings = trainRes.data;
+      }
+      if (!loadedTrainings) {
+        const localTrainings = localStorage.getItem('local_trainings');
+        if (localTrainings) {
+          loadedTrainings = JSON.parse(localTrainings).filter((t: any) => t.is_active !== false);
         }
       }
+      setTrainings(loadedTrainings && loadedTrainings.length > 0 ? loadedTrainings : FALLBACK_TRAININGS);
 
-      // Load programmes (localStorage first, then Supabase, then built-in fallback)
-      const localProgs = localStorage.getItem('local_programmes');
-      if (localProgs) {
-        const parsed = JSON.parse(localProgs);
-        setProgrammes(parsed.filter((p: any) => p.is_active !== false));
-      } else {
-        try {
-          const progRes = await supabase.from('programmes').select('*').eq('is_active', true).order('category').order('code');
-          setProgrammes(progRes.data && progRes.data.length > 0 ? progRes.data : DEFAULT_PROGRAMMES);
-        } catch {
-          setProgrammes(DEFAULT_PROGRAMMES);
+      const progsDirty = localStorage.getItem('enka_programmes_dirty') === 'true';
+      let loadedProgs: any[] | null = null;
+      if (!progsDirty) {
+        const progRes = await supabase.from('programmes').select('*').eq('is_active', true).order('category').order('code');
+        if (progRes.data && progRes.data.length > 0) loadedProgs = progRes.data;
+      }
+      if (!loadedProgs) {
+        const localProgs = localStorage.getItem('local_programmes');
+        if (localProgs) {
+          loadedProgs = JSON.parse(localProgs).filter((p: any) => p.is_active !== false);
         }
       }
+      setProgrammes(loadedProgs && loadedProgs.length > 0 ? loadedProgs : DEFAULT_PROGRAMMES);
     } catch (e) {
       console.error('Failed to load training data, using fallbacks:', e);
       setTrainings(FALLBACK_TRAININGS);

@@ -1,4 +1,10 @@
-import { CheckCircle, Award, Target, Users, ChevronLeft, ArrowRight } from 'lucide-react';
+import { CheckCircle, Award, Target, Users, ChevronLeft, ArrowRight, Compass, Layers, Eye } from 'lucide-react';
+import {
+  DEFAULT_PRIME_CORE_VALUES,
+  DEFAULT_PRIME_SYSTEMS_APPROACH,
+  SITE_DEFAULT_SETTINGS,
+  parsePrimeItems,
+} from '../lib/cms';
 
 const GOLD = '#C9A84C';
 const NAVY = '#0F2044';
@@ -9,17 +15,35 @@ interface AboutProps {
 }
 
 export default function About({ onNavigate, settings }: AboutProps) {
+  const pageTitle = settings.about_page_title || SITE_DEFAULT_SETTINGS.about_page_title;
+  const pageSubtitle = settings.about_page_subtitle || SITE_DEFAULT_SETTINGS.about_page_subtitle;
+  const storyHeading = settings.about_story_heading || SITE_DEFAULT_SETTINGS.about_story_heading;
+  const storyParagraphs = (settings.about_story_description || SITE_DEFAULT_SETTINGS.about_story_description)
+    .split(/\n\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const extendedParagraphs = (settings.about_story_extended || SITE_DEFAULT_SETTINGS.about_story_extended)
+    .split(/\n\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const tagline = settings.about_tagline || SITE_DEFAULT_SETTINGS.about_tagline;
+  const mission = settings.about_mission || SITE_DEFAULT_SETTINGS.about_mission;
+  const vision = settings.about_vision || SITE_DEFAULT_SETTINGS.about_vision;
+
+  const primeValues = parsePrimeItems(settings.prime_core_values, DEFAULT_PRIME_CORE_VALUES);
+  const primeApproach = parsePrimeItems(settings.prime_systems_approach, DEFAULT_PRIME_SYSTEMS_APPROACH);
+
   return (
     <div className="min-h-screen bg-white font-sans pt-20 overflow-hidden">
-      {/* Header */}
-      <section className="relative py-16 sm:py-20 overflow-hidden">
+      {/* Hero Header */}
+      <section className="relative py-20 sm:py-28 overflow-hidden">
         <div className="absolute inset-0">
           <img
-            src={settings.about_hero_image || "https://images.pexels.com/photos/3184431/pexels-photo-3184431.jpeg"}
-            alt="About"
-            className="w-full h-full object-cover"
+            src={settings.about_hero_image || SITE_DEFAULT_SETTINGS.about_hero_image}
+            alt="Multidisciplinary industrial operations professionals"
+            className="w-full h-full object-cover object-[center_18%]"
           />
-          <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${NAVY}95, ${NAVY}85)` }} />
+          <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${NAVY}DF, ${NAVY}B8)` }} />
         </div>
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 relative z-10">
@@ -30,89 +54,114 @@ export default function About({ onNavigate, settings }: AboutProps) {
           >
             <ChevronLeft size={18} /> Back to Home
           </button>
-          <h1 className="text-4xl md:text-6xl font-bold text-white mb-4 drop-shadow-lg animate-fade-in-up">
-            About <span style={{ color: GOLD }}>Enka Prime</span>
+          <h1 className="text-3xl sm:text-4xl md:text-6xl font-bold text-white mb-4 drop-shadow-lg animate-fade-in-up max-w-4xl leading-tight">
+            {pageTitle.includes('Enka Prime') ? (
+              <>
+                {pageTitle.split('Enka Prime')[0]}
+                <span style={{ color: GOLD }}>Enka Prime{pageTitle.split('Enka Prime')[1]}</span>
+              </>
+            ) : (
+              pageTitle
+            )}
           </h1>
-          <p className="text-blue-100 text-lg sm:text-xl max-w-3xl drop-shadow-md animate-fade-in-up" style={{ animationDelay: '100ms' }}>
-            Transforming organisations through world-class, practical corporate training.
+          <p className="text-blue-100 text-lg sm:text-xl max-w-3xl drop-shadow-md animate-fade-in-up">
+            {pageSubtitle}
           </p>
         </div>
       </section>
 
-      {/* Main Content */}
+      {/* Our Story */}
       <section className="py-14 sm:py-24 bg-white relative overflow-hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="grid lg:grid-cols-2 gap-10 lg:gap-16 items-center mb-14 sm:mb-20">
+          <div className="grid lg:grid-cols-2 gap-10 lg:gap-16 items-start mb-16 sm:mb-20">
             <div className="animate-fade-in-left">
-              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-bold tracking-widest uppercase mb-6 transition-all hover:scale-110 hover:shadow-lg"
+              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-bold tracking-widest uppercase mb-5"
                 style={{ background: `${GOLD}22`, color: GOLD }}>
                 Our Story
               </div>
-              <h2 className="text-3xl md:text-5xl font-bold mb-6 leading-tight" style={{ color: NAVY }}>
-                {settings.about_title || 'Delivering Excellence'}<br />
-                <span style={{ color: GOLD }}>Since Day One</span>
+              <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold mb-6 leading-tight" style={{ color: NAVY }}>
+                {storyHeading}
               </h2>
-              <p className="text-gray-600 leading-relaxed mb-6 text-base sm:text-lg transition-all hover:text-gray-800">
-                {settings.about_description || 'Enka Prime Consulting Ltd is a professional corporate training firm committed to empowering individuals and organisations through high-impact, practical skill development programmes.'}
-              </p>
-              <p className="text-gray-600 leading-relaxed mb-6 transition-all hover:text-gray-800">
-                {settings.about_extended || 'Founded on the principle that training should directly translate to workplace performance, we deliver tailored, in-house programmes across six core disciplines. Our approach combines deep industry expertise with hands-on methodologies.'}
-              </p>
-              <p className="text-gray-600 leading-relaxed transition-all hover:text-gray-800">
-                Every trainer brings real-world experience. Every programme is customised. Every outcome is measurable.
-                We don't just train — we transform.
-              </p>
+              <div className="space-y-4 mb-5">
+                {storyParagraphs.map((p, idx) => (
+                  <p key={idx} className="text-gray-700 leading-relaxed text-base sm:text-lg">
+                    {p}
+                  </p>
+                ))}
+              </div>
+              <div className="space-y-4 mb-6">
+                {extendedParagraphs.map((p, idx) => (
+                  <p key={idx} className="text-gray-600 leading-relaxed text-sm sm:text-base">
+                    {p}
+                  </p>
+                ))}
+              </div>
+              <div className="inline-block px-4 py-2.5 rounded-xl border text-sm font-bold italic"
+                style={{ background: `${GOLD}14`, borderColor: `${GOLD}45`, color: NAVY }}>
+                “{tagline}”
+              </div>
             </div>
 
-            <div className="animate-fade-in-right">
+            <div className="animate-fade-in-right lg:sticky lg:top-28 space-y-5">
               <div className="relative rounded-2xl overflow-hidden shadow-2xl group">
                 <img
-                  src={settings.about_image || "https://images.pexels.com/photos/3807517/pexels-photo-3807517.jpeg"}
-                  alt="Professional meeting"
-                  className="w-full h-64 sm:h-96 object-cover transition-transform duration-500 group-hover:scale-110"
+                  src={settings.about_image || SITE_DEFAULT_SETTINGS.about_image}
+                  alt="Enka Prime multidisciplinary consulting team"
+                  className="w-full h-72 sm:h-[420px] object-cover object-[center_20%] transition-transform duration-500 group-hover:scale-105"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-blue-900/40 to-transparent" />
-                <div className="absolute inset-0 border-2 rounded-2xl" style={{ borderColor: `${GOLD}40` }} />
+                <div className="absolute inset-0 bg-gradient-to-t from-blue-950/50 to-transparent" />
+                <div className="absolute inset-0 border-2 rounded-2xl pointer-events-none" style={{ borderColor: `${GOLD}40` }} />
+              </div>
+
+              <div className="p-5 rounded-2xl border border-gray-100 bg-gray-50">
+                <div className="text-xs font-extrabold uppercase tracking-wider mb-1.5" style={{ color: GOLD }}>
+                  Focus Sectors
+                </div>
+                <p className="text-sm font-semibold" style={{ color: NAVY }}>
+                  Aviation · Mining · Oil &amp; Gas · Maritime · Safety-Critical &amp; Regulated Organisations
+                </p>
               </div>
             </div>
           </div>
 
           {/* Mission & Vision */}
-          <div className="grid md:grid-cols-2 gap-5 sm:gap-10 mb-14 sm:mb-20">
+          <div className="grid md:grid-cols-2 gap-6 sm:gap-10">
             {[
               {
                 title: 'Our Mission',
                 icon: Target,
-                content: 'To empower individuals and organisations through transformative, practical training that builds capability, enhances performance, and drives sustainable growth.',
-                tagline: settings.about_tagline || 'Empowering People. Enhancing Performance. Delivering Excellence.',
+                content: mission,
+                footnote: tagline,
               },
               {
-                title: 'Our Values',
-                icon: CheckCircle,
-                content: 'Practicality, Excellence, Integrity, Accountability, Innovation, Collaboration',
-                tagline: 'Built on trust and proven results',
-              }
+                title: 'Our Vision',
+                icon: Eye,
+                content: vision,
+                footnote: 'Ghana & West African Regional Excellence',
+              },
             ].map((item, idx) => {
               const Icon = item.icon;
               return (
                 <div
                   key={item.title}
-                  className="p-6 sm:p-10 rounded-xl sm:rounded-2xl border-2 transition-all duration-500 hover:shadow-xl hover:-translate-y-2"
+                  className="p-6 sm:p-10 rounded-xl sm:rounded-2xl border-2 transition-all duration-500 hover:shadow-xl hover:-translate-y-1 flex flex-col justify-between"
                   style={{
-                    background: `${NAVY}02`,
-                    borderColor: `${GOLD}40`,
-                    animation: `slideInUp 0.6s ease-out ${idx * 100}ms both`
+                    background: `${NAVY}03`,
+                    borderColor: `${GOLD}45`,
+                    animation: `slideInUp 0.6s ease-out ${idx * 100}ms both`,
                   }}
                 >
-                  <div className="flex items-center gap-3 mb-4">
-                    <Icon size={28} style={{ color: GOLD }} />
-                    <h3 className="text-2xl font-bold" style={{ color: NAVY }}>{item.title}</h3>
+                  <div>
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="w-11 h-11 rounded-xl flex items-center justify-center" style={{ background: `${GOLD}22` }}>
+                        <Icon size={24} style={{ color: GOLD }} />
+                      </div>
+                      <h3 className="text-2xl font-bold" style={{ color: NAVY }}>{item.title}</h3>
+                    </div>
+                    <p className="text-gray-700 leading-relaxed mb-5 text-base">{item.content}</p>
                   </div>
-                  <p className="text-gray-600 leading-relaxed mb-4">
-                    {item.content}
-                  </p>
                   <div className="text-sm italic font-semibold" style={{ color: GOLD }}>
-                    {item.tagline}
+                    {item.footnote}
                   </div>
                 </div>
               );
@@ -121,101 +170,112 @@ export default function About({ onNavigate, settings }: AboutProps) {
         </div>
       </section>
 
-      {/* Why Choose Us */}
+      {/* Our P.R.I.M.E. Systems Approach™ */}
       <section className="py-14 sm:py-24 bg-gray-50 relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-yellow-400/5 rounded-full blur-3xl" />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 relative z-10">
-          <div className="text-center mb-10 sm:mb-16 animate-fade-in-down">
-            <h2 className="text-3xl sm:text-4xl font-bold mb-4" style={{ color: NAVY }}>
-              Why Choose <span style={{ color: GOLD }}>Enka Prime?</span>
+          <div className="text-center mb-12">
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-bold tracking-widest uppercase mb-4"
+              style={{ background: `${GOLD}22`, color: GOLD }}>
+              <Layers size={13} /> SHELL-Informed Methodology
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-bold mb-3" style={{ color: NAVY }}>
+              Our <span style={{ color: GOLD }}>P.R.I.M.E. Systems Approach™</span>
             </h2>
-            <p className="text-gray-500 max-w-2xl mx-auto text-base sm:text-lg">
-              We're committed to delivering training that makes a measurable difference.
+            <p className="text-gray-600 max-w-2xl mx-auto text-sm sm:text-base">
+              Combining systems thinking, practical implementation, targeted capacity development and qualified specialist collaboration.
             </p>
           </div>
 
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
-            {[
-              { icon: CheckCircle, title: 'In-House Delivery', desc: 'All programmes delivered at your premises for convenience and team cohesion.' },
-              { icon: Award, title: 'Certified Trainers', desc: 'Industry-experienced facilitators with proven track records across disciplines.' },
-              { icon: Target, title: 'Practical Focus', desc: 'Hands-on training that translates directly to workplace performance.' },
-              { icon: Users, title: 'Tailored Content', desc: 'Programmes customised to your sector, team size and goals.' },
-            ].map(({ icon: Icon, title, desc }, idx) => (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-5">
+            {primeApproach.map((step, idx) => (
               <div
-                key={title}
-                className="bg-white p-6 sm:p-7 rounded-xl sm:rounded-2xl border border-gray-100 hover:shadow-lg transition-all duration-500 hover:-translate-y-2 group"
-                style={{
-                  animation: `slideInUp 0.6s ease-out ${idx * 100}ms both`
-                }}
+                key={`${step.letter}-${step.title}-${idx}`}
+                className="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col"
               >
-                <div
-                  className="w-12 h-12 rounded-xl flex items-center justify-center mb-4 transition-all duration-300 group-hover:scale-110"
-                  style={{ background: `${GOLD}22` }}
-                >
-                  <Icon size={24} style={{ color: GOLD }} />
+                <div className="flex items-center justify-between mb-4">
+                  <span
+                    className="w-12 h-12 rounded-xl flex items-center justify-center font-black text-2xl shadow-sm"
+                    style={{ background: NAVY, color: GOLD }}
+                  >
+                    {step.letter}
+                  </span>
+                  <span className="text-xs font-bold text-gray-300">0{idx + 1}</span>
                 </div>
-                <h4 className="font-bold text-lg mb-2 transition-all duration-300 group-hover:text-yellow-600" style={{ color: NAVY }}>
-                  {title}
-                </h4>
-                <p className="text-gray-600 text-sm leading-relaxed">{desc}</p>
+                <h3 className="text-lg font-extrabold mb-2" style={{ color: NAVY }}>
+                  {step.title}
+                </h3>
+                <p className="text-xs sm:text-sm text-gray-600 leading-relaxed flex-1">
+                  {step.description}
+                </p>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Team Section */}
-      <section className="relative py-14 sm:py-20 sm:rounded-2xl overflow-hidden mx-0 sm:mx-6 my-0 sm:my-20">
-        <div className="absolute inset-0">
-          <img
-            src={settings.team_image || "https://images.pexels.com/photos/3769021/pexels-photo-3769021.jpeg"}
-            alt="Team"
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${NAVY}95, ${NAVY}88)` }} />
-        </div>
+      {/* Our PRIME Core Values */}
+      <section className="py-14 sm:py-24 relative overflow-hidden text-white" style={{ background: `linear-gradient(135deg, ${NAVY} 0%, #152d5e 100%)` }}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 relative z-10">
+          <div className="text-center mb-12">
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-bold tracking-widest uppercase mb-4"
+              style={{ background: `${GOLD}28`, color: GOLD }}>
+              <Compass size={13} /> Operating Principles
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-bold mb-3 text-white">
+              Our <span style={{ color: GOLD }}>PRIME Core Values</span>
+            </h2>
+            <p className="text-blue-100 max-w-2xl mx-auto text-sm sm:text-base">
+              Five core values anchoring every advisory engagement, investigation support, management system build and capacity programme.
+            </p>
+          </div>
 
-        <div className="relative z-10 max-w-3xl mx-auto text-center px-4 sm:px-6 py-10 sm:py-20 animate-fade-in">
-          <h3 className="text-3xl sm:text-4xl font-bold text-white mb-4 drop-shadow-lg">
-            Our <span style={{ color: GOLD }}>Experienced Team</span>
-          </h3>
-          <p className="text-blue-100 text-base sm:text-lg leading-relaxed drop-shadow-md">
-            Every trainer on our team brings extensive corporate experience. We recruit facilitators who have walked
-            in our clients' shoes — individuals who understand the real challenges of modern organisations and know
-            what it takes to deliver results.
-          </p>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-5">
+            {primeValues.map((val, idx) => (
+              <div
+                key={`${val.letter}-${val.title}-${idx}`}
+                className="rounded-2xl p-6 bg-white/10 backdrop-blur-sm border border-white/15 hover:bg-white/15 transition-all duration-300 flex flex-col"
+              >
+                <div
+                  className="w-12 h-12 rounded-xl flex items-center justify-center font-black text-2xl mb-4 shadow"
+                  style={{ background: GOLD, color: NAVY }}
+                >
+                  {val.letter}
+                </div>
+                <h3 className="text-lg font-extrabold text-white mb-2">{val.title}</h3>
+                <p className="text-xs sm:text-sm text-blue-100/85 leading-relaxed flex-1">
+                  {val.description}
+                </p>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* Commitment Section */}
+      {/* Why Choose Us */}
       <section className="py-14 sm:py-24 bg-white relative overflow-hidden">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="text-center mb-10 sm:mb-16 animate-fade-in-down">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 relative z-10">
+          <div className="text-center mb-10 sm:mb-14">
             <h2 className="text-3xl sm:text-4xl font-bold mb-4" style={{ color: NAVY }}>
-              Our <span style={{ color: GOLD }}>Commitment to You</span>
+              Why Organisations Choose <span style={{ color: GOLD }}>Enka Prime</span>
             </h2>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-5 sm:gap-8">
+          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
             {[
-              { number: '01', title: 'Quality Assurance', desc: 'Every programme is rigorously designed, delivered by certified trainers, and evaluated for measurable outcomes.' },
-              { number: '02', title: 'Customisation', desc: 'We work closely with you to understand your specific needs and tailor content to your industry and team.' },
-              { number: '03', title: 'Ongoing Support', desc: 'We don\'t just deliver training — we support implementation and reinforce learning in the workplace.' },
-            ].map(({ number, title, desc }, idx) => (
+              { icon: CheckCircle, title: 'Systems-Focused Approach', desc: 'Addressing organisational conditions, workflows and human performance together.' },
+              { icon: Award, title: 'Specialist Collaboration', desc: 'Technical leads and sector permissions verified before safety-critical work proceeds.' },
+              { icon: Target, title: 'Operational Resilience', desc: 'Connecting ISO compliance, assurance controls and learning from operations.' },
+              { icon: Users, title: 'Tailored Capability Building', desc: 'Customised in-house programmes embedded within your organisation’s reality.' },
+            ].map(({ icon: Icon, title, desc }) => (
               <div
-                key={number}
-                className="bg-gradient-to-br from-white to-gray-50 p-6 sm:p-8 rounded-xl sm:rounded-2xl shadow-md hover:shadow-xl transition-all duration-500 hover:-translate-y-2 border border-gray-100 group"
-                style={{
-                  animation: `slideInUp 0.6s ease-out ${idx * 100}ms both`
-                }}
+                key={title}
+                className="bg-gray-50 p-6 sm:p-7 rounded-xl sm:rounded-2xl border border-gray-100 hover:shadow-lg transition-all duration-300"
               >
-                <div className="text-5xl font-bold mb-3 transition-all duration-300 group-hover:scale-110 origin-left" style={{ color: GOLD }}>
-                  {number}
+                <div className="w-12 h-12 rounded-xl flex items-center justify-center mb-4" style={{ background: `${GOLD}22` }}>
+                  <Icon size={24} style={{ color: GOLD }} />
                 </div>
-                <h3 className="text-xl font-bold mb-3 transition-all duration-300 group-hover:text-yellow-600" style={{ color: NAVY }}>
-                  {title}
-                </h3>
-                <p className="text-gray-600 leading-relaxed">{desc}</p>
+                <h4 className="font-bold text-lg mb-2" style={{ color: NAVY }}>{title}</h4>
+                <p className="text-gray-600 text-sm leading-relaxed">{desc}</p>
               </div>
             ))}
           </div>
@@ -226,20 +286,19 @@ export default function About({ onNavigate, settings }: AboutProps) {
       <section className="py-14 sm:py-20 relative overflow-hidden">
         <div className="absolute inset-0">
           <img
-            src={settings.about_cta_image || "https://images.pexels.com/photos/3532554/pexels-photo-3532554.jpeg"}
+            src={settings.about_cta_image || 'https://images.pexels.com/photos/3532554/pexels-photo-3532554.jpeg'}
             alt="Partnership"
             className="w-full h-full object-cover"
           />
-          <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${NAVY}95, ${NAVY}85)` }} />
+          <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${NAVY}F0, ${NAVY}CC)` }} />
         </div>
 
         <div className="max-w-4xl mx-auto px-4 sm:px-6 text-center relative z-10 animate-fade-in">
           <h2 className="text-3xl md:text-5xl font-bold text-white mb-6 drop-shadow-lg">
-            Let's Partner<br />
-            <span style={{ color: GOLD }}>For Success</span>
+            Building Systems Today for <span style={{ color: GOLD }}>Resilient Organisations Tomorrow</span>
           </h2>
           <p className="text-blue-100 text-lg mb-10 drop-shadow-md">
-            Ready to invest in your team's development? Contact us today to discuss your training needs.
+            Speak with our consulting team to explore system safety, management systems assurance, or customised capacity development.
           </p>
           <button
             onClick={() => onNavigate('contact')}
