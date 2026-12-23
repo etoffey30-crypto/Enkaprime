@@ -106,7 +106,7 @@ export default function About({ onNavigate, settings }: AboutProps) {
               <div className="relative rounded-2xl overflow-hidden shadow-2xl group">
                 <img
                   src={settings.about_image || SITE_DEFAULT_SETTINGS.about_image}
-                  alt="Enka Prime multidisciplinary consulting team"
+                  alt={settings.about_image_alt || SITE_DEFAULT_SETTINGS.about_image_alt}
                   className="w-full h-72 sm:h-[420px] object-cover object-[center_20%] transition-transform duration-500 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-blue-950/50 to-transparent" />
@@ -176,7 +176,7 @@ export default function About({ onNavigate, settings }: AboutProps) {
           <div className="text-center mb-12">
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-bold tracking-widest uppercase mb-4"
               style={{ background: `${GOLD}22`, color: GOLD }}>
-              <Layers size={13} /> SHELL-Informed Methodology
+              <Layers size={13} /> Enka Prime&apos;s SHELL-Informed Consulting Approach
             </div>
             <h2 className="text-3xl sm:text-4xl font-bold mb-3" style={{ color: NAVY }}>
               Our <span style={{ color: GOLD }}>P.R.I.M.E. Systems Approach™</span>
@@ -204,7 +204,7 @@ export default function About({ onNavigate, settings }: AboutProps) {
                 <h3 className="text-lg font-extrabold mb-2" style={{ color: NAVY }}>
                   {step.title}
                 </h3>
-                <p className="text-xs sm:text-sm text-gray-600 leading-relaxed flex-1">
+                <p className="text-sm text-gray-600 leading-relaxed flex-1">
                   {step.description}
                 </p>
               </div>

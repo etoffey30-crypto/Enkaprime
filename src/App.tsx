@@ -130,24 +130,27 @@ function ContactPage({
               <div className="space-y-4">
                 {[
                   { icon: Mail, label: 'Email Us', value: dbSettings.contact_email || 'info@enkaprime.com', href: `mailto:${dbSettings.contact_email || 'info@enkaprime.com'}` },
-                  { icon: Phone, label: 'Call Us', value: dbSettings.contact_phone || '0200 769 146', href: `tel:${(dbSettings.contact_phone || '0200769146').replace(/\s+/g, '')}` },
-                  { icon: MapPin, label: 'Location', value: dbSettings.contact_location || 'In-House — Nationwide Delivery', href: '#' },
-                ].map(({ icon: Icon, label, value, href }) => (
-                  <a
-                    key={label}
-                    href={href}
-                    className="flex items-center gap-4 p-4 rounded-xl hover:bg-gray-50 transition-colors group break-words"
-                  >
-                    <div className="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0"
-                      style={{ background: `${NAVY}08` }}>
-                      <Icon size={20} style={{ color: NAVY }} />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs text-gray-400 font-medium mb-0.5">{label}</div>
-                      <div className="font-semibold group-hover:underline text-sm" style={{ color: NAVY }}>{value}</div>
-                    </div>
-                  </a>
-                ))}
+                  { icon: Phone, label: 'Call Us', value: dbSettings.contact_phone || '+233 20 076 9146', href: `tel:${(dbSettings.contact_phone || '+233200769146').replace(/[^+\d]/g, '')}` },
+                  { icon: MapPin, label: 'Service Area', value: dbSettings.contact_location || 'In-House — Nationwide Delivery (Ghana & West Africa)', href: undefined },
+                ].map(({ icon: Icon, label, value, href }) => {
+                  const Wrapper: any = href ? 'a' : 'div';
+                  return (
+                    <Wrapper
+                      key={label}
+                      {...(href ? { href } : {})}
+                      className="flex items-center gap-4 p-4 rounded-xl border border-gray-100 hover:bg-gray-50 transition-colors group break-words"
+                    >
+                      <div className="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0"
+                        style={{ background: `${NAVY}08` }}>
+                        <Icon size={20} style={{ color: NAVY }} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs text-gray-500 font-medium mb-0.5">{label}</div>
+                        <div className={`font-semibold text-[15px] ${href ? 'group-hover:underline' : ''}`} style={{ color: NAVY }}>{value}</div>
+                      </div>
+                    </Wrapper>
+                  );
+                })}
               </div>
             </div>
 
@@ -479,41 +482,53 @@ export default function App() {
 
   const navLinks = getNavLinks();
 
-  // Parse dynamic footer config
+  // Parse dynamic footer config with authoritative Word doc defaults
   const getFooterConfig = useCallback(() => {
+    const currentYear = new Date().getFullYear();
+    const defaults = {
+      description:
+        dbSettings.footer_description ||
+        SITE_DEFAULT_SETTINGS.footer_description,
+      contact_email: dbSettings.contact_email || 'info@enkaprime.com',
+      contact_phone: dbSettings.contact_phone || '+233 20 076 9146',
+      contact_website: dbSettings.contact_website || 'www.enkaprime.com',
+      linkedin_url: dbSettings.linkedin_url || 'https://www.linkedin.com/company/112230912/',
+      copyright_text: `© ${currentYear} Enka Prime Consulting Ltd. All rights reserved.`,
+      tagline:
+        dbSettings.footer_tagline ||
+        dbSettings.about_tagline ||
+        'Building systems today for resilient organisations tomorrow.',
+    };
     try {
       if (dbSettings.footer_config) {
-        return JSON.parse(dbSettings.footer_config);
+        const parsed = JSON.parse(dbSettings.footer_config);
+        return {
+          ...defaults,
+          ...parsed,
+          copyright_text: `© ${currentYear} Enka Prime Consulting Ltd. All rights reserved.`,
+        };
       }
-    } catch (e) {
-      console.error('Error parsing footer config:', e);
+    } catch {
+      // ignore
     }
-    return {
-      description: 'Integrated professional solutions that strengthen systems, improve compliance, enhance accountability, and build organisational capacity for sustainable performance.',
-      contact_email: dbSettings.contact_email || 'info@enkaprime.com',
-      contact_phone: dbSettings.contact_phone || '0200 769 146',
-      linkedin_url: dbSettings.linkedin_url || 'https://www.linkedin.com/search/results/companies/?keywords=enkaprime',
-      copyright_text: '© 2026 Enka Prime Consulting Ltd. All rights reserved.',
-      tagline: dbSettings.about_tagline || 'Empowering People. Enhancing Performance. Delivering Excellence.'
-    };
+    return defaults;
   }, [dbSettings]);
 
   const footerConfig = getFooterConfig();
-  const footerDescription = footerConfig.description === 'Professional corporate training that transforms people and organisations.'
-    ? 'Integrated professional solutions that strengthen systems, improve compliance, enhance accountability, and build organisational capacity for sustainable performance.'
-    : footerConfig.description;
+  const footerDescription =
+    footerConfig.description || SITE_DEFAULT_SETTINGS.footer_description;
   const socialLinks = [
     {
-      label: 'Facebook',
-      href: dbSettings.facebook_url || 'https://facebook.com/enkaprime',
-      icon: Facebook,
-      className: 'bg-[#1877F2] hover:bg-[#0f66d8]',
-    },
-    {
       label: 'LinkedIn',
-      href: dbSettings.linkedin_url || footerConfig.linkedin_url || 'https://www.linkedin.com/search/results/companies/?keywords=enkaprime',
+      href: dbSettings.linkedin_url || 'https://www.linkedin.com/company/112230912/',
       icon: Linkedin,
       className: 'bg-[#0A66C2] hover:bg-[#084f98]',
+    },
+    {
+      label: 'Facebook',
+      href: dbSettings.facebook_url || 'https://web.facebook.com/profile.php?id=61583772788947',
+      icon: Facebook,
+      className: 'bg-[#1877F2] hover:bg-[#0f66d8]',
     },
     {
       label: 'WhatsApp',
@@ -764,7 +779,7 @@ export default function App() {
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between">
         <button onClick={() => handleNavClick({ label: 'Home', href: 'home', link_type: 'page' })} className="flex items-center gap-3">
-          <img src={dbSettings.header_logo || "/biglogo.png"} alt="Enka Prime Consulting Ltd" className="h-12 sm:h-14 lg:h-16 w-auto object-contain" />
+          <img src={dbSettings.header_logo || "/biglogo.png"} alt="Enka Prime Consulting Ltd" className="corporate-logo h-12 sm:h-14 lg:h-16 w-auto object-contain" />
         </button>
 
         <div className="hidden lg:flex items-center gap-8">
@@ -780,7 +795,7 @@ export default function App() {
                 >
                   <button
                     onClick={() => { navigate('services'); setServicesDropdownOpen(false); }}
-                    className="flex items-center gap-1 text-sm font-semibold tracking-wide text-gray-700 hover:text-custom-secondary transition-colors duration-200 py-2"
+                    className="flex items-center gap-1 text-[15px] font-semibold tracking-wide text-gray-800 hover:text-[#9A7420] transition-colors duration-200 py-2"
                   >
                     {link.label}
                     <ChevronDown size={14} className={`transition-transform duration-200 ${servicesDropdownOpen ? 'rotate-180' : ''}`} />
@@ -852,7 +867,7 @@ export default function App() {
               <button
                 key={link.href}
                 onClick={() => handleNavClick(link)}
-                className="text-sm font-semibold tracking-wide text-gray-700 hover:text-custom-secondary transition-colors duration-200"
+                className="text-[15px] font-semibold tracking-wide text-gray-800 hover:text-[#9A7420] transition-colors duration-200"
               >
                 {link.label}
               </button>
@@ -931,7 +946,7 @@ export default function App() {
   );
 
   const SocialRail = () => (
-    <div className="fixed right-3 top-1/2 z-10 hidden md:flex -translate-y-1/2 flex-col gap-3 sm:right-4 sm:gap-4">
+    <div className="fixed right-3 bottom-6 z-20 hidden lg:flex flex-col gap-2.5 sm:right-4">
       {socialLinks.map(({ label, href, icon: Icon, className }) => (
         <a
           key={label}
@@ -940,9 +955,9 @@ export default function App() {
           rel="noopener noreferrer"
           aria-label={label}
           title={label}
-          className={`flex h-10 w-10 items-center justify-center rounded-full text-white shadow-[0_10px_22px_rgba(15,32,68,0.22)] ring-1 ring-white/18 transition-all duration-300 hover:-translate-y-0.5 hover:scale-105 hover:shadow-[0_12px_28px_rgba(15,32,68,0.28)] sm:h-12 sm:w-12 ${className}`}
+          className={`flex h-10 w-10 items-center justify-center rounded-full text-white shadow-md ring-1 ring-white/25 transition-all duration-200 hover:-translate-y-0.5 hover:scale-105 ${className}`}
         >
-          <Icon size={20} strokeWidth={2.2} className="sm:h-6 sm:w-6" />
+          <Icon size={18} strokeWidth={2.1} />
         </a>
       ))}
     </div>
@@ -1007,11 +1022,11 @@ export default function App() {
         <div className="max-w-7xl mx-auto px-6">
           <div className="grid md:grid-cols-4 gap-10 pb-10 border-b border-white/10">
             <div className="md:col-span-2">
-              <img src={dbSettings.footer_logo || "/white-enka-prime-logo.png"} alt="Enka Prime Consulting Ltd" className="h-16 w-auto mb-4 object-contain" />
-              <p className="text-gray-300 text-sm leading-relaxed mt-4 max-w-sm">
-                {footerDescription || 'Integrated professional solutions that strengthen systems, improve compliance, enhance accountability, and build organisational capacity for sustainable performance.'}
+              <img src={dbSettings.footer_logo || "/white-enka-prime-logo.png"} alt="Enka Prime Consulting Ltd" className="corporate-logo h-16 w-auto mb-4 object-contain" />
+              <p className="text-gray-200 text-[15px] leading-relaxed mt-4 max-w-md">
+                {footerDescription}
               </p>
-              <div className="flex md:hidden items-center gap-3 mt-5">
+              <div className="flex items-center gap-3 mt-5">
                 {socialLinks.map(({ label, href, icon: Icon, className }) => (
                   <a
                     key={label}
@@ -1019,34 +1034,23 @@ export default function App() {
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={label}
-                    className={`flex h-9 w-9 items-center justify-center rounded-full text-white ${className}`}
+                    title={label}
+                    className={`flex h-9 w-9 items-center justify-center rounded-full text-white transition-transform hover:scale-105 ${className}`}
                   >
                     <Icon size={17} />
                   </a>
                 ))}
               </div>
-              {footerConfig.linkedin_url && (
-                <div className="mt-4">
-                  <a
-                    href={footerConfig.linkedin_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs text-custom-secondary font-bold hover:underline"
-                  >
-                    <span>Connect on LinkedIn</span> →
-                  </a>
-                </div>
-              )}
             </div>
 
             <div>
               <h4 className="font-bold mb-4 text-xs tracking-widest uppercase text-custom-secondary">Quick Links</h4>
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {navLinks.map(link => (
                   <button
                     key={link.href}
                     onClick={() => handleNavClick(link)}
-                    className="block text-gray-300 text-sm hover:text-white transition-colors text-left"
+                    className="block text-gray-200 text-[15px] hover:text-white transition-colors text-left"
                   >
                     {link.label}
                   </button>
@@ -1056,17 +1060,28 @@ export default function App() {
 
             <div>
               <h4 className="font-bold mb-4 text-xs tracking-widest uppercase text-custom-secondary">Contact</h4>
-              <div className="space-y-3">
-                <div className="flex items-center gap-2 text-gray-300 text-sm">
-                  <Mail size={14} className="text-custom-secondary" />
+              <div className="space-y-3 text-[15px]">
+                <div className="flex items-center gap-2.5 text-gray-200">
+                  <Mail size={16} className="text-custom-secondary flex-shrink-0" />
                   <a href={`mailto:${footerConfig.contact_email}`} className="hover:text-white transition-colors">
                     {footerConfig.contact_email}
                   </a>
                 </div>
-                <div className="flex items-center gap-2 text-gray-300 text-sm">
-                  <Phone size={14} className="text-custom-secondary" />
-                  <a href={`tel:${footerConfig.contact_phone.replace(/\s+/g, '')}`} className="hover:text-white transition-colors">
+                <div className="flex items-center gap-2.5 text-gray-200">
+                  <Phone size={16} className="text-custom-secondary flex-shrink-0" />
+                  <a href={`tel:${(footerConfig.contact_phone || '+233200769146').replace(/[^+\d]/g, '')}`} className="hover:text-white transition-colors">
                     {footerConfig.contact_phone}
+                  </a>
+                </div>
+                <div className="flex items-center gap-2.5 text-gray-200">
+                  <MapPin size={16} className="text-custom-secondary flex-shrink-0" />
+                  <a
+                    href={`https://${(footerConfig.contact_website || 'www.enkaprime.com').replace(/^https?:\/\//, '')}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-white transition-colors"
+                  >
+                    {footerConfig.contact_website || 'www.enkaprime.com'}
                   </a>
                 </div>
               </div>
@@ -1074,11 +1089,11 @@ export default function App() {
           </div>
 
           <div className="pt-8 flex flex-col md:flex-row items-center justify-between gap-4">
-            <p className="text-gray-400 text-sm">
-              {footerConfig.copyright_text || '© 2026 Enka Prime Consulting Ltd. All rights reserved.'}
+            <p className="text-gray-300 text-sm">
+              {footerConfig.copyright_text}
             </p>
-            <p className="text-sm font-semibold italic text-custom-secondary">
-              {footerConfig.tagline || 'Empowering People. Enhancing Performance. Delivering Excellence.'}
+            <p className="text-[15px] font-semibold italic text-custom-secondary text-center md:text-right">
+              {footerConfig.tagline}
             </p>
           </div>
         </div>

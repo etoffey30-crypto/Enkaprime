@@ -8,6 +8,28 @@ export interface PrimeItem {
   description: string;
 }
 
+export interface HeroStatItem {
+  value: string;
+  label: string;
+  small?: string;
+}
+
+export interface IndustryCardItem {
+  id: string;
+  title: string;
+  desc: string;
+  image: string;
+  image_alt?: string;
+  icon: string;
+  is_active: boolean;
+}
+
+export interface WhyPartnerItem {
+  id: string;
+  title: string;
+  desc: string;
+}
+
 export interface ServiceMeta {
   group: ServiceGroup;
   strategic_role: string;
@@ -106,6 +128,124 @@ export const DEFAULT_PRIME_SYSTEMS_APPROACH: PrimeItem[] = [
   },
 ];
 
+export const DEFAULT_HERO_STATS: HeroStatItem[] = [
+  { value: '5', label: 'Practice & Service Areas' },
+  { value: '2', label: 'Principal Consulting Practices' },
+  { value: '4', label: 'Priority Safety-Critical Sectors' },
+];
+
+export const DEFAULT_INDUSTRIES_LIST: IndustryCardItem[] = [
+  {
+    id: 'ind-aviation',
+    icon: 'Plane',
+    title: 'Aviation',
+    desc: 'System safety, human factors, safety management systems and operational resilience support for aviation operations.',
+    image: 'https://images.pexels.com/photos/358319/pexels-photo-358319.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    image_alt: 'Aviation operations and aircraft ground environment',
+    is_active: true,
+  },
+  {
+    id: 'ind-mining',
+    icon: 'HardHat',
+    title: 'Mining',
+    desc: 'Human and organisational performance, hazard controls, operational assurance and safety culture support for mining operations.',
+    image: 'https://images.pexels.com/photos/2101137/pexels-photo-2101137.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    image_alt: 'Mining and industrial extraction operations',
+    is_active: true,
+  },
+  {
+    id: 'ind-oil-gas',
+    icon: 'Flame',
+    title: 'Oil & Gas',
+    desc: 'Process safety culture, human factors, management systems and assurance frameworks for high-consequence energy operations.',
+    image: 'https://images.pexels.com/photos/257700/pexels-photo-257700.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    image_alt: 'Oil and gas industrial refinery infrastructure',
+    is_active: true,
+  },
+  {
+    id: 'ind-maritime',
+    icon: 'Ship',
+    title: 'Maritime Operations',
+    desc: 'Operational safety, crew human factors, risk governance and assurance support across port and maritime environments.',
+    image: 'https://images.pexels.com/photos/906982/pexels-photo-906982.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    image_alt: 'Maritime container port and vessel operations',
+    is_active: true,
+  },
+  {
+    id: 'ind-manufacturing',
+    icon: 'Building',
+    title: 'Manufacturing & Industrial Operations',
+    desc: 'Reliable workflows, safety culture, asset lifecycle controls and ISO management system conformance.',
+    image: 'https://images.pexels.com/photos/3183197/pexels-photo-3183197.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    image_alt: 'Industrial operations and manufacturing team',
+    is_active: true,
+  },
+  {
+    id: 'ind-financial',
+    icon: 'Landmark',
+    title: 'Financial & Professional Services',
+    desc: 'Governance, documentation, ISO operational controls and audit readiness for regulated environments.',
+    image: 'https://images.pexels.com/photos/3184292/pexels-photo-3184292.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    image_alt: 'Financial and professional services advisory team',
+    is_active: true,
+  },
+  {
+    id: 'ind-public',
+    icon: 'Users2',
+    title: 'Public Sector & NGOs',
+    desc: 'Transparent institutional systems, compliant digital records and workforce capacity-building for public value.',
+    image: 'https://images.pexels.com/photos/3182812/pexels-photo-3182812.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    image_alt: 'Public sector and institutional collaboration',
+    is_active: true,
+  },
+  {
+    id: 'ind-tech',
+    icon: 'Database',
+    title: 'Technology & Telecommunications',
+    desc: 'Information security governance, digital records architecture, service continuity and high-performance teams.',
+    image: 'https://images.pexels.com/photos/3183150/pexels-photo-3183150.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    image_alt: 'Technology and telecommunications professionals',
+    is_active: true,
+  },
+  {
+    id: 'ind-sme',
+    icon: 'Briefcase',
+    title: 'SMEs & Growing Enterprises',
+    desc: 'Practical management systems, records governance, asset control and people-capability support for structured growth.',
+    image: 'https://images.pexels.com/photos/3184465/pexels-photo-3184465.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    image_alt: 'SME leadership and enterprise planning session',
+    is_active: true,
+  },
+];
+
+export const DEFAULT_WHY_PARTNER_ITEMS: WhyPartnerItem[] = [
+  {
+    id: 'wp-1',
+    title: 'SHELL-Informed Systems Thinking',
+    desc: 'We examine the interactions between people, processes, technology and organisational conditions rather than considering individual errors in isolation.',
+  },
+  {
+    id: 'wp-2',
+    title: 'Qualified Specialist Collaboration',
+    desc: 'Specialist engagements are undertaken with appropriately qualified technical leads, clearly defined delivery responsibilities and applicable sector permissions.',
+  },
+  {
+    id: 'wp-3',
+    title: 'Integrated Management Systems',
+    desc: 'We support organisations in strengthening governance, operational controls, internal assurance and management systems to improve organisational effectiveness and resilience.',
+  },
+  {
+    id: 'wp-4',
+    title: 'Practical Implementation Support',
+    desc: 'Our workforce training, records digitalisation and asset management support services help organisations translate documented requirements into effective operational practices.',
+  },
+  {
+    id: 'wp-5',
+    title: 'Commitment to PRIME Core Values',
+    desc: 'Our consulting activities and specialist collaborations are guided by Professionalism, Reliability, Integrity, Mastery and Excellence.',
+  },
+];
+
 export const DEFAULT_SERVICES_META: Record<string, ServiceMeta> = {
   'system-safety': {
     group: 'principal',
@@ -156,6 +296,7 @@ export const SITE_DEFAULT_SETTINGS: Record<string, string> = {
 
   // Homepage About Preview
   about_image: 'https://images.pexels.com/photos/3184431/pexels-photo-3184431.jpeg',
+  about_image_alt: 'Collaborative Systems Consulting',
   about_title: 'Who We Are',
   about_subtitle: 'Systems-Focused. Human-Centred.',
   about_description:
@@ -166,6 +307,21 @@ export const SITE_DEFAULT_SETTINGS: Record<string, string> = {
     'System Safety & Human Factors, Management Systems & Operational Assurance, Training & Capacity Building, Records Digitalisation & Document Management Systems, Asset Tagging & Asset Register Development',
   about_pull_quote:
     'Sustainable safety and organisational performance depend not only on individual competence and compliance, but also on the quality of the systems and organisational conditions within which people work.',
+
+  // Homepage Section Labels & Headings
+  hero_stats: JSON.stringify(DEFAULT_HERO_STATS),
+  expertise_section_label: 'Our Expertise',
+  expertise_section_heading: 'Consulting Practices & Supporting Services',
+  expertise_section_description:
+    'Led by two principal consulting practices and supported by three cross-cutting operational and capacity-building services.',
+  industries_section_label: 'Sectors We Serve',
+  industries_section_heading: 'Industries & Markets',
+  industries_section_description:
+    'Our strategic focus is on safety-critical industries, supported by management systems, operational assurance and capacity-building solutions for regulated institutions and growing enterprises across Ghana and the wider West African region.',
+  industries_list: JSON.stringify(DEFAULT_INDUSTRIES_LIST),
+  why_partner_label: 'The Enka Prime Advantage',
+  why_partner_heading: 'Why Partner With Enka Prime?',
+  why_partner_items: JSON.stringify(DEFAULT_WHY_PARTNER_ITEMS),
 
   // About Page Hero & Story
   about_hero_image: 'https://images.pexels.com/photos/3862132/pexels-photo-3862132.jpeg',
@@ -193,8 +349,9 @@ export const SITE_DEFAULT_SETTINGS: Record<string, string> = {
   contact_page_subtitle:
     'Whether you are looking to enhance safety and human performance, strengthen management systems, develop workforce capability or improve operational effectiveness, we welcome the opportunity to understand your needs and explore practical, sustainable solutions.',
   contact_email: 'info@enkaprime.com',
-  contact_phone: '0200 769 146',
-  contact_location: 'In-House — Nationwide Delivery',
+  contact_phone: '+233 20 076 9146',
+  contact_website: 'www.enkaprime.com',
+  contact_location: 'In-House — Nationwide Delivery (Ghana & West Africa)',
 
   // Download Banner & Footer / Identity
   download_banner: JSON.stringify({
@@ -206,11 +363,13 @@ export const SITE_DEFAULT_SETTINGS: Record<string, string> = {
     file_name: '',
   }),
   site_title: 'Enka Prime Consulting Ltd | System Safety, Human Factors & Management Systems',
+  footer_description:
+    'Enka Prime Consulting Ltd is a Ghana-based consulting and capacity-building firm focused on system safety, human factors, management systems and operational resilience.',
   footer_tagline: 'Building systems today for resilient organisations tomorrow.',
   header_logo: '/biglogo.png',
   footer_logo: '/white-enka-prime-logo.png',
-  facebook_url: 'https://facebook.com/enkaprime',
-  linkedin_url: 'https://www.linkedin.com/search/results/companies/?keywords=enkaprime',
+  facebook_url: 'https://web.facebook.com/profile.php?id=61583772788947',
+  linkedin_url: 'https://www.linkedin.com/company/112230912/',
   whatsapp_url: 'https://wa.me/233200769146',
 };
 
@@ -490,6 +649,61 @@ export function parsePrimeItems(raw: string | undefined, fallback: PrimeItem[]):
     // ignore malformed JSON
   }
   return fallback;
+}
+
+export function parseHeroStats(raw: string | undefined): HeroStatItem[] {
+  if (!raw) return DEFAULT_HERO_STATS;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.map((item) => ({
+        value: String(item.value ?? '').trim(),
+        label: String(item.label ?? '').trim(),
+        small: item.small ? String(item.small).trim() : '',
+      }));
+    }
+  } catch {
+    // ignore
+  }
+  return DEFAULT_HERO_STATS;
+}
+
+export function parseIndustriesList(raw: string | undefined): IndustryCardItem[] {
+  if (!raw) return DEFAULT_INDUSTRIES_LIST;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.map((item, idx) => ({
+        id: String(item.id || `ind-${idx + 1}`),
+        icon: String(item.icon || 'Briefcase'),
+        title: String(item.title || '').trim(),
+        desc: String(item.desc || '').trim(),
+        image: String(item.image || ''),
+        image_alt: item.image_alt ? String(item.image_alt) : String(item.title || ''),
+        is_active: item.is_active !== false,
+      }));
+    }
+  } catch {
+    // ignore
+  }
+  return DEFAULT_INDUSTRIES_LIST;
+}
+
+export function parseWhyPartnerItems(raw: string | undefined): WhyPartnerItem[] {
+  if (!raw) return DEFAULT_WHY_PARTNER_ITEMS;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.map((item, idx) => ({
+        id: String(item.id || `wp-${idx + 1}`),
+        title: String(item.title || '').trim(),
+        desc: String(item.desc || '').trim(),
+      }));
+    }
+  } catch {
+    // ignore
+  }
+  return DEFAULT_WHY_PARTNER_ITEMS;
 }
 
 export function parseServicesMeta(raw: string | undefined): Record<string, ServiceMeta> {

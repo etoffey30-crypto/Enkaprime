@@ -109,8 +109,8 @@ export default function ServiceDetail({ serviceKey, services, onNavigate }: Serv
           </p>
 
           {svc.governance_note && (
-            <div className="mt-7 max-w-3xl p-4 rounded-xl bg-amber-500/15 border border-amber-300/40 text-amber-100 text-xs sm:text-sm flex items-start gap-3">
-              <Info size={18} className="mt-0.5 flex-shrink-0 text-amber-300" />
+            <div className="mt-7 max-w-3xl p-4 rounded-lg bg-white/10 border border-white/25 text-slate-100 text-sm flex items-start gap-3 leading-relaxed">
+              <Info size={18} className="mt-0.5 flex-shrink-0 text-slate-200" />
               <span>{svc.governance_note}</span>
             </div>
           )}
@@ -285,10 +285,10 @@ export default function ServiceDetail({ serviceKey, services, onNavigate }: Serv
               Request Consultation <ArrowRight size={18} />
             </button>
             <a
-              href="tel:0200769146"
+              href="tel:+233200769146"
               className="inline-flex items-center justify-center gap-2 px-8 py-4 rounded-xl font-bold text-base text-white border border-white/25 hover:bg-white/10 transition-colors"
             >
-              <Phone size={18} /> 0200 769 146
+              <Phone size={18} /> +233 20 076 9146
             </a>
             <a
               href="mailto:info@enkaprime.com"

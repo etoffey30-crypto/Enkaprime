@@ -16,6 +16,9 @@ import {
   DEFAULT_PRIME_CORE_VALUES,
   DEFAULT_PRIME_SYSTEMS_APPROACH,
   parsePrimeItems,
+  parseHeroStats,
+  parseIndustriesList,
+  parseWhyPartnerItems,
   parseServicesMeta,
   mergeServiceWithMeta,
   sortCmsServices,
@@ -33,6 +36,9 @@ import {
   deleteProgrammeFromSupabase,
   CmsService,
   PrimeItem,
+  HeroStatItem,
+  IndustryCardItem,
+  WhyPartnerItem,
   ServiceGroup,
   ServiceMeta,
 } from '../lib/cms';
@@ -1017,6 +1023,11 @@ function DashboardTab({ services, blogs, trainings, contacts, visitors, setTab }
 }
 
 // ── HOME PAGE TAB ─────────────────────────────────────────────────────────────
+const INDUSTRY_ICON_OPTIONS = [
+  'Plane', 'HardHat', 'Flame', 'Ship', 'Building',
+  'Landmark', 'Users2', 'Database', 'Briefcase', 'Shield', 'ShieldAlert', 'Award',
+];
+
 function HomeTab({ settings, saveSettings }: any) {
   const [form, setForm] = useState({ ...settings });
   const s = (k: string) => form[k] || '';
@@ -1043,12 +1054,60 @@ function HomeTab({ settings, saveSettings }: any) {
   };
 
   const slides = getSlides();
+  const heroStats: HeroStatItem[] = parseHeroStats(form.hero_stats);
+  const industries: IndustryCardItem[] = parseIndustriesList(form.industries_list);
+  const whyItems: WhyPartnerItem[] = parseWhyPartnerItems(form.why_partner_items);
+
+  const updateHeroStat = (idx: number, patch: Partial<HeroStatItem>) => {
+    const next = heroStats.map((item, i) => (i === idx ? { ...item, ...patch } : item));
+    set('hero_stats', JSON.stringify(next));
+  };
+
+  const updateIndustry = (idx: number, patch: Partial<IndustryCardItem>) => {
+    const next = industries.map((item, i) => (i === idx ? { ...item, ...patch } : item));
+    set('industries_list', JSON.stringify(next));
+  };
+
+  const moveIndustry = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= industries.length) return;
+    const next = [...industries];
+    const [moved] = next.splice(idx, 1);
+    next.splice(target, 0, moved);
+    set('industries_list', JSON.stringify(next));
+  };
+
+  const addIndustry = () => {
+    const next: IndustryCardItem[] = [
+      ...industries,
+      {
+        id: `ind-${Date.now()}`,
+        title: 'New Industry Sector',
+        desc: 'Describe how Enka Prime supports organisations in this sector.',
+        image: 'https://images.pexels.com/photos/3183197/pexels-photo-3183197.jpeg?auto=compress&cs=tinysrgb&w=1200',
+        image_alt: 'Industry sector representative image',
+        icon: 'Briefcase',
+        is_active: true,
+      },
+    ];
+    set('industries_list', JSON.stringify(next));
+  };
+
+  const removeIndustry = (idx: number) => {
+    if (!confirm('Remove this industry card?')) return;
+    set('industries_list', JSON.stringify(industries.filter((_, i) => i !== idx)));
+  };
+
+  const updateWhyItem = (idx: number, patch: Partial<WhyPartnerItem>) => {
+    const next = whyItems.map((item, i) => (i === idx ? { ...item, ...patch } : item));
+    set('why_partner_items', JSON.stringify(next));
+  };
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 max-w-4xl">
       <Section title="Hero Slider Images">
-        <p className="text-xs text-gray-400 -mt-2">All 4 images rotate automatically every 5 seconds. Slide 1 is shown first.</p>
-        <div className="grid grid-cols-2 gap-4">
+        <p className="text-xs text-gray-500 -mt-2">All 4 images rotate automatically every 8 seconds with a Pause/Play button.</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {slides.map((src, i) => (
             <SlideUpload
               key={i}
@@ -1059,27 +1118,119 @@ function HomeTab({ settings, saveSettings }: any) {
           ))}
         </div>
       </Section>
+
       <Section title="Hero Text Content">
         <Field label="Hero Title" value={s('hero_title')} onChange={v => set('hero_title', v)} />
         <Field label="Badge Text" value={s('hero_badge_text')} onChange={v => set('hero_badge_text', v)} />
         <Field label="Description" value={s('hero_description')} onChange={v => set('hero_description', v)} multiline rows={3} />
         <Field label="Rotating Words (comma separated)" value={s('hero_rotator_words')} onChange={v => set('hero_rotator_words', v)} />
       </Section>
+
+      <Section title="Homepage Hero Statistics (3 Cards)">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {heroStats.slice(0, 3).map((stat, idx) => (
+            <div key={idx} className="p-3.5 rounded-xl border border-gray-200 bg-gray-50 space-y-2">
+              <Field label={`Card ${idx + 1} Number`} value={stat.value} onChange={v => updateHeroStat(idx, { value: v })} />
+              <Field label="Label" value={stat.label} onChange={v => updateHeroStat(idx, { label: v })} />
+              <Field label="Sub-label (optional)" value={stat.small || ''} onChange={v => updateHeroStat(idx, { small: v })} />
+            </div>
+          ))}
+        </div>
+      </Section>
+
       <Section title="CTA Banner Section">
         <ImageUpload label="CTA Background Image" value={s('cta_image')} onChange={v => set('cta_image', v)} />
         <Field label="CTA Title" value={s('cta_title')} onChange={v => set('cta_title', v)} />
         <Field label="Highlighted Text" value={s('cta_discipline_highlight')} onChange={v => set('cta_discipline_highlight', v)} />
         <Field label="CTA Description" value={s('cta_description')} onChange={v => set('cta_description', v)} multiline />
       </Section>
-      <Section title="About Preview (Homepage)">
-        <ImageUpload label="About Image" value={s('about_image')} onChange={v => set('about_image', v)} />
+
+      <Section title="Who We Are (Homepage About Preview)">
+        <ImageUpload label="Representative Consulting Image" value={s('about_image')} onChange={v => set('about_image', v)} />
+        <Field label="Image Alt Text (Accessibility)" value={s('about_image_alt') || 'Collaborative Systems Consulting'} onChange={v => set('about_image_alt', v)} />
         <Field label="About Title" value={s('about_title')} onChange={v => set('about_title', v)} />
         <Field label="About Subtitle" value={s('about_subtitle')} onChange={v => set('about_subtitle', v)} />
         <Field label="Description" value={s('about_description')} onChange={v => set('about_description', v)} multiline rows={4} />
-        <Field label="Extended Text" value={s('about_extended')} onChange={v => set('about_extended', v)} multiline rows={3} />
+        <Field label="Extended Text" value={s('about_extended')} onChange={v => set('about_extended', v)} multiline rows={4} />
         <Field label="Bullet Points (comma separated)" value={s('about_bullets')} onChange={v => set('about_bullets', v)} multiline rows={3} />
         <Field label="Pull Quote" value={s('about_pull_quote')} onChange={v => set('about_pull_quote', v)} multiline />
       </Section>
+
+      <Section title="Our Expertise Section Headings">
+        <Field label="Section Label" value={s('expertise_section_label')} onChange={v => set('expertise_section_label', v)} />
+        <Field label="Section Heading" value={s('expertise_section_heading')} onChange={v => set('expertise_section_heading', v)} />
+        <Field label="Introductory Description" value={s('expertise_section_description')} onChange={v => set('expertise_section_description', v)} multiline rows={2} />
+      </Section>
+
+      <Section title="Industries & Markets Section (9 Cards)">
+        <Field label="Section Label" value={s('industries_section_label')} onChange={v => set('industries_section_label', v)} />
+        <Field label="Section Heading" value={s('industries_section_heading')} onChange={v => set('industries_section_heading', v)} />
+        <Field label="Introductory Description" value={s('industries_section_description')} onChange={v => set('industries_section_description', v)} multiline rows={3} />
+        <div className="space-y-4 pt-2">
+          {industries.map((ind, idx) => (
+            <div key={ind.id || idx} className="p-4 rounded-xl border border-gray-200 bg-gray-50 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-extrabold uppercase text-gray-500">
+                  Card {idx + 1}: {ind.title || 'Untitled'}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button type="button" disabled={idx === 0} onClick={() => moveIndustry(idx, -1)} className="p-1.5 rounded bg-white border border-gray-200 disabled:opacity-30" title="Move Up"><ArrowUp size={13} /></button>
+                  <button type="button" disabled={idx === industries.length - 1} onClick={() => moveIndustry(idx, 1)} className="p-1.5 rounded bg-white border border-gray-200 disabled:opacity-30" title="Move Down"><ArrowDown size={13} /></button>
+                  <button
+                    type="button"
+                    onClick={() => updateIndustry(idx, { is_active: !ind.is_active })}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${ind.is_active !== false ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600'}`}
+                  >
+                    {ind.is_active !== false ? 'Visible' : 'Hidden'}
+                  </button>
+                  <button type="button" onClick={() => removeIndustry(idx)} className="p-1.5 rounded text-red-500 hover:bg-red-50" title="Delete Card"><Trash2 size={14} /></button>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field label="Title" value={ind.title} onChange={v => updateIndustry(idx, { title: v })} />
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider">Icon</label>
+                  <select
+                    value={ind.icon || 'Briefcase'}
+                    onChange={e => updateIndustry(idx, { icon: e.target.value })}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 bg-white text-gray-800"
+                  >
+                    {INDUSTRY_ICON_OPTIONS.map(ic => <option key={ic} value={ic}>{ic}</option>)}
+                  </select>
+                </div>
+              </div>
+              <Field label="Description" value={ind.desc} onChange={v => updateIndustry(idx, { desc: v })} multiline rows={2} />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <ImageUpload label="Industry Photo" value={ind.image || ''} onChange={v => updateIndustry(idx, { image: v })} />
+                <Field label="Image URL (or upload left)" value={ind.image || ''} onChange={v => updateIndustry(idx, { image: v })} />
+              </div>
+              <Field label="Image Alt Text" value={ind.image_alt || ind.title} onChange={v => updateIndustry(idx, { image_alt: v })} />
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={addIndustry}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-white"
+            style={{ background: NAVY }}
+          >
+            <Plus size={14} /> Add Industry Card
+          </button>
+        </div>
+      </Section>
+
+      <Section title="Why Partner With Enka Prime? (5 Cards)">
+        <Field label="Section Label" value={s('why_partner_label')} onChange={v => set('why_partner_label', v)} />
+        <Field label="Section Heading" value={s('why_partner_heading')} onChange={v => set('why_partner_heading', v)} />
+        <div className="space-y-3 pt-2">
+          {whyItems.map((item, idx) => (
+            <div key={item.id || idx} className="p-4 rounded-xl border border-gray-200 bg-gray-50 space-y-2.5">
+              <Field label={`Card ${idx + 1} Heading`} value={item.title} onChange={v => updateWhyItem(idx, { title: v })} />
+              <Field label="Description" value={item.desc} onChange={v => updateWhyItem(idx, { desc: v })} multiline rows={2} />
+            </div>
+          ))}
+        </div>
+      </Section>
+
       <SaveBar onSave={() => saveSettings(form)} />
     </div>
   );
@@ -2451,15 +2602,19 @@ function SiteSettingsTab({ settings, saveSettings }: any) {
         )}
       </div>
 
-      <Section title="Site Identity">
+      <Section title="Site Identity & Footer Content">
         <ImageUpload label="Header Logo" value={s('header_logo')} onChange={v => set('header_logo', v)} />
         <ImageUpload label="Footer Logo (white)" value={s('footer_logo')} onChange={v => set('footer_logo', v)} />
         <Field label="Site Title" value={s('site_title') || 'Enka Prime Consulting Ltd'} onChange={v => set('site_title', v)} />
-        <Field label="Site Tagline" value={s('footer_tagline')} onChange={v => set('footer_tagline', v)} />
+        <Field label="Footer Corporate Description" value={s('footer_description') || SITE_DEFAULT_SETTINGS.footer_description} onChange={v => set('footer_description', v)} multiline rows={3} />
+        <Field label="Footer Tagline" value={s('footer_tagline')} onChange={v => set('footer_tagline', v)} />
+        <Field label="Footer Email" value={s('contact_email')} onChange={v => set('contact_email', v)} />
+        <Field label="Footer Telephone" value={s('contact_phone')} onChange={v => set('contact_phone', v)} />
+        <Field label="Website URL" value={s('contact_website') || 'www.enkaprime.com'} onChange={v => set('contact_website', v)} />
       </Section>
       <Section title="Social Media Links">
-        <Field label="Facebook URL" value={s('facebook_url')} onChange={v => set('facebook_url', v)} />
         <Field label="LinkedIn URL" value={s('linkedin_url')} onChange={v => set('linkedin_url', v)} />
+        <Field label="Facebook URL" value={s('facebook_url')} onChange={v => set('facebook_url', v)} />
         <Field label="WhatsApp URL" value={s('whatsapp_url')} onChange={v => set('whatsapp_url', v)} />
       </Section>
       <Section title="Legacy Announcement Bar">

@@ -79,15 +79,15 @@ export default function Services({ onNavigate, servicesList }: ServicesProps) {
           </p>
 
           {svc.governance_note && (
-            <div className="mb-5 p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-xs text-amber-900 flex items-start gap-2 leading-relaxed">
-              <Info size={14} className="mt-0.5 flex-shrink-0 text-amber-600" />
+            <div className="mb-5 p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-sm text-slate-700 flex items-start gap-2.5 leading-relaxed">
+              <Info size={16} className="mt-0.5 flex-shrink-0 text-slate-500" />
               <span>{svc.governance_note}</span>
             </div>
           )}
 
           <button
             onClick={() => navigateService(svc)}
-            className="self-start inline-flex items-center gap-2.5 px-6 py-3 rounded-xl font-bold text-sm transition-all duration-300 hover:gap-4 hover:shadow-lg hover:scale-105"
+            className="self-start inline-flex items-center gap-2.5 px-6 py-3 rounded-lg font-bold text-[15px] transition-colors hover:opacity-90"
             style={{ background: NAVY, color: 'white' }}
           >
             Learn More <ArrowRight size={16} />
@@ -122,14 +122,14 @@ export default function Services({ onNavigate, servicesList }: ServicesProps) {
           </button>
 
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-bold tracking-widest uppercase mb-5"
-            style={{ background: `${GOLD}25`, color: GOLD, border: `1px solid ${GOLD}40` }}>
-            Five Integrated Practice &amp; Service Areas
+            style={{ background: `${GOLD}25`, color: '#E8CC7A', border: `1px solid ${GOLD}40` }}>
+            Our Expertise
           </div>
 
-          <h1 className="text-4xl md:text-6xl font-extrabold text-white mb-6 leading-tight">
-            Our Practice <span style={{ color: GOLD }}>Areas</span>
+          <h1 className="text-3xl sm:text-5xl lg:text-[52px] font-bold text-white mb-5 leading-tight">
+            Consulting Practices &amp; <span style={{ color: '#E8CC7A' }}>Supporting Services</span>
           </h1>
-          <p className="text-blue-100 text-lg sm:text-xl max-w-3xl leading-relaxed">
+          <p className="text-slate-100 text-base sm:text-lg lg:text-[19px] max-w-3xl leading-relaxed">
             Two principal consulting practices in System Safety &amp; Human Factors and Management Systems &amp; Operational Assurance, supported by tailored training, records digitalisation and asset management services.
           </p>
         </div>
@@ -183,23 +183,23 @@ export default function Services({ onNavigate, servicesList }: ServicesProps) {
       <section className="py-14 sm:py-20 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="text-center mb-10 sm:mb-14">
-            <h2 className="text-3xl font-extrabold mb-3" style={{ color: NAVY }}>
-              Why Organisations Choose <span style={{ color: GOLD }}>Enka Prime</span>
+            <h2 className="text-3xl sm:text-4xl font-bold mb-3" style={{ color: NAVY }}>
+              Why Organisations Choose <span className="text-gold-readable">Enka Prime</span>
             </h2>
-            <p className="text-gray-500 max-w-lg mx-auto text-sm">
+            <p className="text-slate-600 max-w-xl mx-auto text-[15px] sm:text-base leading-relaxed">
               Structured systems improvement across safety-critical and operational institutions in Ghana and West Africa.
             </p>
           </div>
           <div className="grid md:grid-cols-3 gap-5 sm:gap-8">
             {[
-              { stat: String(services.length || 5), label: 'Integrated Service Areas', desc: 'Principal Practices & Supporting Solutions' },
-              { stat: 'P.R.I.M.E.', label: 'Systems Approach™', desc: 'People, Risk, Integration, Management Systems & Evaluation' },
-              { stat: '100%', label: 'Qualified Delivery', desc: 'Governed scope & technical oversight' },
+              { stat: String(services.length || 5), label: 'Practice & Service Areas', desc: 'Principal Practices & Supporting Solutions' },
+              { stat: '2', label: 'Principal Consulting Practices', desc: 'System Safety & Operational Assurance' },
+              { stat: '4', label: 'Priority Safety-Critical Sectors', desc: 'Aviation, Mining, Oil & Gas & Maritime' },
             ].map((item) => (
-              <div key={item.label} className="text-center p-6 sm:p-8 rounded-xl sm:rounded-2xl border border-gray-100 hover:shadow-lg transition-all duration-300">
-                <div className="text-3xl sm:text-4xl font-black mb-2" style={{ color: GOLD }}>{item.stat}</div>
-                <div className="font-bold text-base mb-1" style={{ color: NAVY }}>{item.label}</div>
-                <div className="text-gray-500 text-sm">{item.desc}</div>
+              <div key={item.label} className="text-center p-6 sm:p-8 rounded-2xl border border-slate-200 bg-slate-50">
+                <div className="text-4xl font-bold mb-2 text-gold-readable">{item.stat}</div>
+                <div className="font-bold text-lg mb-1" style={{ color: NAVY }}>{item.label}</div>
+                <div className="text-slate-600 text-[15px]">{item.desc}</div>
               </div>
             ))}
           </div>
