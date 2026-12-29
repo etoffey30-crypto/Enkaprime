@@ -24,11 +24,105 @@ import {
   fetchCaseStudies, upsertCaseStudy, deleteCaseStudy,
   newId,
   PEOPLE_SECTION_KEYS,
+  checkPeopleTablesExist,
 } from '../lib/people';
 import { uploadImageToStorage } from '../lib/storage';
 
 const GOLD = '#C9A84C';
 const NAVY = '#0F2044';
+
+// ─── Migration SQL — shown in-app when tables don't exist ─────────────────────
+const MIGRATION_SQL = `-- Run this in your Supabase SQL Editor (safe to re-run)
+CREATE TABLE IF NOT EXISTS people_profiles (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  person_type    text NOT NULL DEFAULT 'director'
+                   CHECK (person_type IN ('founder','director','consultant_local','consultant_international')),
+  name           text NOT NULL,
+  designation    text NOT NULL DEFAULT '',
+  bio            text NOT NULL DEFAULT '',
+  qualifications text NOT NULL DEFAULT '',
+  linkedin_url   text NOT NULL DEFAULT '',
+  photo_url      text NOT NULL DEFAULT '',
+  photo_alt      text NOT NULL DEFAULT '',
+  sort_order     integer NOT NULL DEFAULT 0,
+  is_active      boolean NOT NULL DEFAULT true,
+  created_at     timestamptz DEFAULT now(),
+  updated_at     timestamptz DEFAULT now()
+);
+ALTER TABLE people_profiles ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "anon_read_active_people" ON people_profiles;
+CREATE POLICY "anon_read_active_people" ON people_profiles FOR SELECT TO anon USING (is_active = true);
+DROP POLICY IF EXISTS "auth_all_people" ON people_profiles;
+CREATE POLICY "auth_all_people" ON people_profiles FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+CREATE TABLE IF NOT EXISTS strategic_partners (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name        text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  logo_url    text NOT NULL DEFAULT '',
+  logo_alt    text NOT NULL DEFAULT '',
+  website_url text NOT NULL DEFAULT '',
+  sort_order  integer NOT NULL DEFAULT 0,
+  is_active   boolean NOT NULL DEFAULT true,
+  created_at  timestamptz DEFAULT now(),
+  updated_at  timestamptz DEFAULT now()
+);
+ALTER TABLE strategic_partners ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "anon_read_active_partners" ON strategic_partners;
+CREATE POLICY "anon_read_active_partners" ON strategic_partners FOR SELECT TO anon USING (is_active = true);
+DROP POLICY IF EXISTS "auth_all_partners" ON strategic_partners;
+CREATE POLICY "auth_all_partners" ON strategic_partners FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+CREATE TABLE IF NOT EXISTS client_testimonials (
+  id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  client_name          text NOT NULL,
+  client_title         text NOT NULL DEFAULT '',
+  client_organisation  text NOT NULL DEFAULT '',
+  client_logo_url      text NOT NULL DEFAULT '',
+  client_logo_alt      text NOT NULL DEFAULT '',
+  testimonial_text     text NOT NULL DEFAULT '',
+  rating               integer NOT NULL DEFAULT 5 CHECK (rating >= 1 AND rating <= 5),
+  sort_order           integer NOT NULL DEFAULT 0,
+  is_active            boolean NOT NULL DEFAULT true,
+  created_at           timestamptz DEFAULT now(),
+  updated_at           timestamptz DEFAULT now()
+);
+ALTER TABLE client_testimonials ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "anon_read_active_testimonials" ON client_testimonials;
+CREATE POLICY "anon_read_active_testimonials" ON client_testimonials FOR SELECT TO anon USING (is_active = true);
+DROP POLICY IF EXISTS "auth_all_testimonials" ON client_testimonials;
+CREATE POLICY "auth_all_testimonials" ON client_testimonials FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+CREATE TABLE IF NOT EXISTS case_studies (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title        text NOT NULL,
+  client_name  text NOT NULL DEFAULT '',
+  sector       text NOT NULL DEFAULT '',
+  challenge    text NOT NULL DEFAULT '',
+  approach     text NOT NULL DEFAULT '',
+  outcome      text NOT NULL DEFAULT '',
+  image_url    text NOT NULL DEFAULT '',
+  image_alt    text NOT NULL DEFAULT '',
+  slug         text UNIQUE NOT NULL DEFAULT '',
+  sort_order   integer NOT NULL DEFAULT 0,
+  is_active    boolean NOT NULL DEFAULT true,
+  created_at   timestamptz DEFAULT now(),
+  updated_at   timestamptz DEFAULT now()
+);
+ALTER TABLE case_studies ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "anon_read_active_cases" ON case_studies;
+CREATE POLICY "anon_read_active_cases" ON case_studies FOR SELECT TO anon USING (is_active = true);
+DROP POLICY IF EXISTS "auth_all_cases" ON case_studies;
+CREATE POLICY "auth_all_cases" ON case_studies FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+INSERT INTO site_settings (key, value) VALUES
+  ('section_founder_active',      'false'),
+  ('section_board_active',        'false'),
+  ('section_consultants_active',  'false'),
+  ('section_partners_active',     'false'),
+  ('section_clients_active',      'false'),
+  ('section_case_studies_active', 'false')
+ON CONFLICT (key) DO NOTHING;`;
 
 // ─── Shared helpers ───────────────────────────────────────────────────────────
 function cls(...args: (string | boolean | undefined | null)[]): string {
@@ -239,6 +333,9 @@ interface AdminPeopleProps {
 export default function AdminPeople({ settings, onSaveSettings, showToast }: AdminPeopleProps) {
   const [activeTab, setActiveTab] = useState<'sections' | 'founder' | 'board' | 'consultants' | 'partners' | 'clients' | 'cases'>('sections');
 
+  // ── Table existence ────────────────────────────────────────────────────────
+  const [tablesExist, setTablesExist] = useState<boolean | null>(null); // null = checking
+
   // ── People data ────────────────────────────────────────────────────────────
   const [people, setPeople]             = useState<PersonProfile[]>([]);
   const [partners, setPartners]         = useState<StrategicPartner[]>([]);
@@ -246,6 +343,7 @@ export default function AdminPeople({ settings, onSaveSettings, showToast }: Adm
   const [caseStudies, setCaseStudies]   = useState<CaseStudy[]>([]);
   const [loading, setLoading]           = useState(true);
   const [saving, setSaving]             = useState(false);
+  const [showMigrationSQL, setShowMigrationSQL] = useState(false);
 
   // ── Editor state ───────────────────────────────────────────────────────────
   const [editPerson,    setEditPerson]    = useState<PersonProfile | null>(null);
@@ -257,9 +355,11 @@ export default function AdminPeople({ settings, onSaveSettings, showToast }: Adm
 
   useEffect(() => {
     (async () => {
-      const [all, prt, test, cases] = await Promise.all([
+      const [exists, all, prt, test, cases] = await Promise.all([
+        checkPeopleTablesExist(),
         fetchPeople(), fetchPartners(), fetchTestimonials(), fetchCaseStudies(),
       ]);
+      setTablesExist(exists);
       setPeople(all);
       setPartners(prt);
       setTestimonials(test);
@@ -278,12 +378,20 @@ export default function AdminPeople({ settings, onSaveSettings, showToast }: Adm
   // ── People CRUD ────────────────────────────────────────────────────────────
   const handleSavePerson = async (p: PersonProfile) => {
     setSaving(true);
-    const { data, error } = await upsertPerson(p);
+    const result = await upsertPerson(p);
     setSaving(false);
-    if (error) showToast(error, 'error');
-    else {
-      setPeople((prev) => { const idx = prev.findIndex((x) => x.id === p.id); return idx >= 0 ? [...prev.slice(0, idx), data!, ...prev.slice(idx + 1)] : [...prev, data!]; });
+    if (result.missingTable) {
+      setTablesExist(false);
+      setPeople((prev) => { const idx = prev.findIndex((x) => x.id === p.id); return idx >= 0 ? [...prev.slice(0, idx), result.data!, ...prev.slice(idx + 1)] : [...prev, result.data!]; });
       setEditPerson(null);
+      setAddingPerson(false);
+      showToast('Saved locally — run the SQL migration to sync to database', 'error');
+    } else if (result.error) {
+      showToast(result.error, 'error');
+    } else {
+      setPeople((prev) => { const idx = prev.findIndex((x) => x.id === p.id); return idx >= 0 ? [...prev.slice(0, idx), result.data!, ...prev.slice(idx + 1)] : [...prev, result.data!]; });
+      setEditPerson(null);
+      setAddingPerson(false);
       showToast('Profile saved');
     }
   };
@@ -306,11 +414,17 @@ export default function AdminPeople({ settings, onSaveSettings, showToast }: Adm
   });
   const handleSavePartner = async (item: StrategicPartner) => {
     setSaving(true);
-    const { data, error } = await upsertPartner(item);
+    const result = await upsertPartner(item);
     setSaving(false);
-    if (error) showToast(error, 'error');
-    else {
-      setPartners((prev) => { const idx = prev.findIndex((x) => x.id === item.id); return idx >= 0 ? [...prev.slice(0, idx), data!, ...prev.slice(idx + 1)] : [...prev, data!]; });
+    if (result.missingTable) {
+      setTablesExist(false);
+      setPartners((prev) => { const idx = prev.findIndex((x) => x.id === item.id); return idx >= 0 ? [...prev.slice(0, idx), result.data!, ...prev.slice(idx + 1)] : [...prev, result.data!]; });
+      setEditPartner(null);
+      showToast('Saved locally — run the SQL migration to sync to database', 'error');
+    } else if (result.error) {
+      showToast(result.error, 'error');
+    } else {
+      setPartners((prev) => { const idx = prev.findIndex((x) => x.id === item.id); return idx >= 0 ? [...prev.slice(0, idx), result.data!, ...prev.slice(idx + 1)] : [...prev, result.data!]; });
       setEditPartner(null);
       showToast('Partner saved');
     }
@@ -329,11 +443,17 @@ export default function AdminPeople({ settings, onSaveSettings, showToast }: Adm
   });
   const handleSaveTestim = async (item: ClientTestimonial) => {
     setSaving(true);
-    const { data, error } = await upsertTestimonial(item);
+    const result = await upsertTestimonial(item);
     setSaving(false);
-    if (error) showToast(error, 'error');
-    else {
-      setTestimonials((prev) => { const idx = prev.findIndex((x) => x.id === item.id); return idx >= 0 ? [...prev.slice(0, idx), data!, ...prev.slice(idx + 1)] : [...prev, data!]; });
+    if (result.missingTable) {
+      setTablesExist(false);
+      setTestimonials((prev) => { const idx = prev.findIndex((x) => x.id === item.id); return idx >= 0 ? [...prev.slice(0, idx), result.data!, ...prev.slice(idx + 1)] : [...prev, result.data!]; });
+      setEditTestim(null);
+      showToast('Saved locally — run the SQL migration to sync to database', 'error');
+    } else if (result.error) {
+      showToast(result.error, 'error');
+    } else {
+      setTestimonials((prev) => { const idx = prev.findIndex((x) => x.id === item.id); return idx >= 0 ? [...prev.slice(0, idx), result.data!, ...prev.slice(idx + 1)] : [...prev, result.data!]; });
       setEditTestim(null);
       showToast('Testimonial saved');
     }
@@ -352,11 +472,17 @@ export default function AdminPeople({ settings, onSaveSettings, showToast }: Adm
   });
   const handleSaveCase = async (item: CaseStudy) => {
     setSaving(true);
-    const { data, error } = await upsertCaseStudy(item);
+    const result = await upsertCaseStudy(item);
     setSaving(false);
-    if (error) showToast(error, 'error');
-    else {
-      setCaseStudies((prev) => { const idx = prev.findIndex((x) => x.id === item.id); return idx >= 0 ? [...prev.slice(0, idx), data!, ...prev.slice(idx + 1)] : [...prev, data!]; });
+    if (result.missingTable) {
+      setTablesExist(false);
+      setCaseStudies((prev) => { const idx = prev.findIndex((x) => x.id === item.id); return idx >= 0 ? [...prev.slice(0, idx), result.data!, ...prev.slice(idx + 1)] : [...prev, result.data!]; });
+      setEditCase(null);
+      showToast('Saved locally — run the SQL migration to sync to database', 'error');
+    } else if (result.error) {
+      showToast(result.error, 'error');
+    } else {
+      setCaseStudies((prev) => { const idx = prev.findIndex((x) => x.id === item.id); return idx >= 0 ? [...prev.slice(0, idx), result.data!, ...prev.slice(idx + 1)] : [...prev, result.data!]; });
       setEditCase(null);
       showToast('Case study saved');
     }
@@ -414,6 +540,55 @@ export default function AdminPeople({ settings, onSaveSettings, showToast }: Adm
   return (
     <div className="space-y-5">
       <h2 className="text-2xl font-bold" style={{ color: NAVY }}>People &amp; Partners</h2>
+
+      {/* ── Migration banner — shown when DB tables are missing ────────────── */}
+      {tablesExist === false && (
+        <div className="rounded-xl border-2 border-orange-300 bg-orange-50 p-4 space-y-3">
+          <div className="flex items-start gap-3">
+            <span className="text-xl flex-shrink-0">⚠️</span>
+            <div className="flex-1">
+              <p className="font-bold text-orange-900 text-sm">Database tables not set up yet</p>
+              <p className="text-orange-800 text-xs mt-1 leading-relaxed">
+                The <strong>People &amp; Partners</strong> feature requires 4 new database tables.
+                Your data is being saved locally in the browser for now.
+                To permanently save to the database, run the SQL script below in your{' '}
+                <a href="https://supabase.com/dashboard" target="_blank" rel="noopener noreferrer"
+                  className="underline font-bold">Supabase SQL Editor</a>.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex gap-2 flex-wrap">
+            <button
+              onClick={() => setShowMigrationSQL(!showMigrationSQL)}
+              className="px-3 py-1.5 text-xs font-bold rounded-lg bg-orange-200 hover:bg-orange-300 text-orange-900 transition-colors">
+              {showMigrationSQL ? 'Hide SQL' : '📋 Show Migration SQL'}
+            </button>
+            {showMigrationSQL && (
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(MIGRATION_SQL);
+                  showToast('SQL copied to clipboard — paste it into Supabase SQL Editor');
+                }}
+                className="px-3 py-1.5 text-xs font-bold rounded-lg bg-orange-600 text-white hover:bg-orange-700 transition-colors">
+                📋 Copy SQL to Clipboard
+              </button>
+            )}
+          </div>
+
+          {showMigrationSQL && (
+            <div className="relative">
+              <pre className="bg-gray-900 text-green-300 text-xs rounded-xl p-4 overflow-x-auto max-h-64 leading-relaxed whitespace-pre-wrap">
+                {MIGRATION_SQL}
+              </pre>
+            </div>
+          )}
+
+          <p className="text-xs text-orange-700">
+            After running the SQL, refresh this page. Your locally-saved profiles will be ready to sync.
+          </p>
+        </div>
+      )}
 
       {/* Sub-tabs */}
       <div className="flex flex-wrap gap-1 p-1 bg-gray-100 rounded-xl">

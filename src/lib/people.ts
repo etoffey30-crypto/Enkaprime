@@ -112,6 +112,22 @@ export const DEFAULT_TESTIMONIALS: ClientTestimonial[] = [];
 export const DEFAULT_CASE_STUDIES: CaseStudy[] = [];
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Table existence check (used to show migration banner in admin)
+// ─────────────────────────────────────────────────────────────────────────────
+export async function checkPeopleTablesExist(): Promise<boolean> {
+  try {
+    const { error } = await supabase
+      .from('people_profiles')
+      .select('id')
+      .limit(1);
+    if (error && isMissingTable(error)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Local-storage helpers (offline / mock mode)
 // ─────────────────────────────────────────────────────────────────────────────
 const LS_KEYS = {
@@ -150,18 +166,41 @@ export function newId(): string {
 // ─────────────────────────────────────────────────────────────────────────────
 // PEOPLE CRUD
 // ─────────────────────────────────────────────────────────────────────────────
+
+/** Returns true when the Supabase error means the table simply doesn't exist yet */
+function isMissingTable(error: any): boolean {
+  if (!error) return false;
+  const msg = String(error?.message || error?.code || '');
+  return (
+    msg.includes('schema cache') ||
+    msg.includes('does not exist') ||
+    msg.includes('42P01') ||          // PostgreSQL undefined_table
+    msg.includes('PGRST200') ||       // PostgREST schema-cache miss
+    msg.includes('relation') ||
+    msg.includes('people_profiles') ||
+    msg.includes('strategic_partners') ||
+    msg.includes('client_testimonials') ||
+    msg.includes('case_studies')
+  );
+}
+
 export async function fetchPeople(type?: PersonType): Promise<PersonProfile[]> {
   try {
     let q = supabase.from('people_profiles').select('*').order('sort_order', { ascending: true });
     if (type) q = q.eq('person_type', type);
     const { data, error } = await q;
+    if (error && isMissingTable(error)) {
+      // Table not created yet — return localStorage data silently
+      const all = lsGet<PersonProfile[]>(LS_KEYS.people, []);
+      return type ? all.filter((p) => p.person_type === type) : all;
+    }
     if (!error && Array.isArray(data) && data.length > 0) return data as PersonProfile[];
   } catch { /* fall through to localStorage */ }
   const all = lsGet<PersonProfile[]>(LS_KEYS.people, []);
   return type ? all.filter((p) => p.person_type === type) : all;
 }
 
-export async function upsertPerson(person: PersonProfile): Promise<{ data: PersonProfile | null; error?: string }> {
+export async function upsertPerson(person: PersonProfile): Promise<{ data: PersonProfile | null; error?: string; missingTable?: boolean }> {
   try {
     const payload = {
       id:            person.id,
@@ -182,6 +221,10 @@ export async function upsertPerson(person: PersonProfile): Promise<{ data: Perso
       .upsert(payload, { onConflict: 'id' })
       .select()
       .single();
+    if (error && isMissingTable(error)) {
+      _syncPersonLS(person);
+      return { data: person, missingTable: true };
+    }
     if (!error && data) {
       _syncPersonLS(data as PersonProfile);
       return { data: data as PersonProfile };
@@ -227,12 +270,13 @@ export async function fetchPartners(): Promise<StrategicPartner[]> {
       .from('strategic_partners')
       .select('*')
       .order('sort_order', { ascending: true });
+    if (error && isMissingTable(error)) return lsGet<StrategicPartner[]>(LS_KEYS.partners, DEFAULT_PARTNERS);
     if (!error && Array.isArray(data) && data.length > 0) return data as StrategicPartner[];
   } catch { /* fall through */ }
   return lsGet<StrategicPartner[]>(LS_KEYS.partners, DEFAULT_PARTNERS);
 }
 
-export async function upsertPartner(partner: StrategicPartner): Promise<{ data: StrategicPartner | null; error?: string }> {
+export async function upsertPartner(partner: StrategicPartner): Promise<{ data: StrategicPartner | null; error?: string; missingTable?: boolean }> {
   try {
     const payload = { ...partner, updated_at: new Date().toISOString() };
     const { data, error } = await supabase
@@ -240,6 +284,7 @@ export async function upsertPartner(partner: StrategicPartner): Promise<{ data: 
       .upsert(payload, { onConflict: 'id' })
       .select()
       .single();
+    if (error && isMissingTable(error)) { _syncPartnerLS(partner); return { data: partner, missingTable: true }; }
     if (!error && data) {
       _syncPartnerLS(data as StrategicPartner);
       return { data: data as StrategicPartner };
@@ -284,12 +329,13 @@ export async function fetchTestimonials(): Promise<ClientTestimonial[]> {
       .from('client_testimonials')
       .select('*')
       .order('sort_order', { ascending: true });
+    if (error && isMissingTable(error)) return lsGet<ClientTestimonial[]>(LS_KEYS.testimonials, DEFAULT_TESTIMONIALS);
     if (!error && Array.isArray(data) && data.length > 0) return data as ClientTestimonial[];
   } catch { /* fall through */ }
   return lsGet<ClientTestimonial[]>(LS_KEYS.testimonials, DEFAULT_TESTIMONIALS);
 }
 
-export async function upsertTestimonial(item: ClientTestimonial): Promise<{ data: ClientTestimonial | null; error?: string }> {
+export async function upsertTestimonial(item: ClientTestimonial): Promise<{ data: ClientTestimonial | null; error?: string; missingTable?: boolean }> {
   try {
     const payload = { ...item, updated_at: new Date().toISOString() };
     const { data, error } = await supabase
@@ -297,6 +343,7 @@ export async function upsertTestimonial(item: ClientTestimonial): Promise<{ data
       .upsert(payload, { onConflict: 'id' })
       .select()
       .single();
+    if (error && isMissingTable(error)) { _syncTestimLS(item); return { data: item, missingTable: true }; }
     if (!error && data) {
       _syncTestimLS(data as ClientTestimonial);
       return { data: data as ClientTestimonial };
@@ -341,12 +388,13 @@ export async function fetchCaseStudies(): Promise<CaseStudy[]> {
       .from('case_studies')
       .select('*')
       .order('sort_order', { ascending: true });
+    if (error && isMissingTable(error)) return lsGet<CaseStudy[]>(LS_KEYS.case_studies, DEFAULT_CASE_STUDIES);
     if (!error && Array.isArray(data) && data.length > 0) return data as CaseStudy[];
   } catch { /* fall through */ }
   return lsGet<CaseStudy[]>(LS_KEYS.case_studies, DEFAULT_CASE_STUDIES);
 }
 
-export async function upsertCaseStudy(item: CaseStudy): Promise<{ data: CaseStudy | null; error?: string }> {
+export async function upsertCaseStudy(item: CaseStudy): Promise<{ data: CaseStudy | null; error?: string; missingTable?: boolean }> {
   try {
     const payload = { ...item, updated_at: new Date().toISOString() };
     const { data, error } = await supabase
@@ -354,6 +402,7 @@ export async function upsertCaseStudy(item: CaseStudy): Promise<{ data: CaseStud
       .upsert(payload, { onConflict: 'id' })
       .select()
       .single();
+    if (error && isMissingTable(error)) { _syncCaseLS(item); return { data: item, missingTable: true }; }
     if (!error && data) {
       _syncCaseLS(data as CaseStudy);
       return { data: data as CaseStudy };
