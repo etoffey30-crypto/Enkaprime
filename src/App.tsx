@@ -241,7 +241,9 @@ export default function App() {
   const [formData, setFormData] = useState({ name: '', email: '', organization: '', message: '' });
   const [submitted, setSubmitted] = useState(false);
   const [servicesDropdownOpen, setServicesDropdownOpen] = useState(false);
+  const [aboutDropdownOpen, setAboutDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const aboutDropdownRef = useRef<HTMLDivElement>(null);
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
 
   // Listen for both hash and popstate navigation
@@ -606,6 +608,7 @@ export default function App() {
 
   useEffect(() => {
     setMenuOpen(false);
+    setAboutDropdownOpen(false);
     window.scrollTo(0, 0);
   }, [currentPage]);
 
@@ -776,6 +779,28 @@ export default function App() {
   const principalNavServices = dbServices.filter((s) => s.service_group === 'principal');
   const supportingNavServices = dbServices.filter((s) => s.service_group !== 'principal');
 
+  // Build About dropdown items from active People & Partners section flags
+  const aboutDropdownItems = (() => {
+    const items: { label: string; desc: string; page: string }[] = [
+      { label: 'About Enka Prime', desc: 'Our story, mission & values', page: 'about' },
+    ];
+    if (dbSettings.section_founder_active === 'true')
+      items.push({ label: 'Our Founder', desc: 'Founding leadership', page: 'team' });
+    if (dbSettings.section_board_active === 'true')
+      items.push({ label: 'Board of Directors', desc: 'Governance & strategy', page: 'team' });
+    if (dbSettings.section_consultants_active === 'true')
+      items.push({ label: 'Associate Consultants', desc: 'Local & international specialists', page: 'team' });
+    if (dbSettings.section_partners_active === 'true')
+      items.push({ label: 'Strategic Partners', desc: 'Our collaboration network', page: 'team' });
+    if (dbSettings.section_clients_active === 'true')
+      items.push({ label: 'Clients & Testimonials', desc: 'What our clients say', page: 'team' });
+    if (dbSettings.section_case_studies_active === 'true')
+      items.push({ label: 'Projects & Case Studies', desc: 'Selected engagements', page: 'team' });
+    return items;
+  })();
+  // Only show dropdown when at least one extra section is active (more than just "About Enka Prime")
+  const hasAboutDropdown = aboutDropdownItems.length > 1;
+
   const NavBar = () => (
     <nav 
       className="fixed left-0 right-0 z-40 bg-white/95 shadow-sm py-1 font-custom transition-all duration-300 backdrop-blur-md"
@@ -788,6 +813,7 @@ export default function App() {
 
         <div className="hidden lg:flex items-center gap-8">
           {navLinks.map((link: any) => {
+            // ── Services dropdown (existing) ─────────────────────────────────
             if (link.hasDropdown || link.href === 'services') {
               return (
                 <div
@@ -867,6 +893,59 @@ export default function App() {
                 </div>
               );
             }
+
+            // ── About Us dropdown (dynamic — appears when sections are ON) ───
+            if (link.href === 'about') {
+              if (!hasAboutDropdown) {
+                // Plain link when no extra sections are active
+                return (
+                  <button
+                    key={link.href}
+                    onClick={() => navigate('about')}
+                    className="text-[15px] font-semibold tracking-wide text-gray-800 hover:text-[#9A7420] transition-colors duration-200"
+                  >
+                    {link.label}
+                  </button>
+                );
+              }
+              return (
+                <div
+                  key={link.href}
+                  className="relative"
+                  ref={aboutDropdownRef}
+                  onMouseEnter={() => setAboutDropdownOpen(true)}
+                  onMouseLeave={() => setAboutDropdownOpen(false)}
+                >
+                  <button
+                    onClick={() => { navigate('about'); setAboutDropdownOpen(false); }}
+                    className="flex items-center gap-1 text-[15px] font-semibold tracking-wide text-gray-800 hover:text-[#9A7420] transition-colors duration-200 py-2"
+                  >
+                    {link.label}
+                    <ChevronDown size={14} className={`transition-transform duration-200 ${aboutDropdownOpen ? 'rotate-180' : ''}`} />
+                  </button>
+
+                  {aboutDropdownOpen && (
+                    <div
+                      className="absolute top-full left-0 mt-1 w-64 bg-white rounded-xl shadow-xl border border-gray-100 py-2 z-50 animate-fade-in"
+                      style={{ boxShadow: '0 10px 25px rgba(15,32,68,0.10)' }}
+                    >
+                      {aboutDropdownItems.map((item, idx) => (
+                        <button
+                          key={item.label}
+                          onClick={() => { navigate(item.page); setAboutDropdownOpen(false); }}
+                          className={`w-full flex flex-col px-4 py-2.5 text-left text-sm text-gray-700 hover:bg-gray-50 hover:text-custom-secondary transition-colors ${idx === 0 ? 'border-b border-gray-100 mb-1' : ''}`}
+                        >
+                          <span className="font-semibold leading-snug">{item.label}</span>
+                          <span className="text-[11px] text-gray-400 mt-0.5">{item.desc}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            // ── All other plain links ────────────────────────────────────────
             return (
               <button
                 key={link.href}
@@ -935,15 +1014,41 @@ export default function App() {
               );
             })}
           </div>
-          {navLinks.filter((l: any) => !l.hasDropdown && l.href !== 'services').map((link: any) => (
-            <button
-              key={link.href}
-              onClick={() => handleNavClick(link)}
-              className="block w-full text-left px-3 py-3.5 text-gray-800 font-semibold border-b border-gray-100 hover:text-custom-secondary transition-colors"
-            >
-              {link.label}
-            </button>
-          ))}
+          {navLinks.filter((l: any) => !l.hasDropdown && l.href !== 'services').map((link: any) => {
+            // About Us in mobile — show sub-items inline when sections are active
+            if (link.href === 'about' && hasAboutDropdown) {
+              return (
+                <div key={link.href} className="border-b border-gray-100">
+                  <button
+                    onClick={() => { navigate('about'); setMenuOpen(false); }}
+                    className="block w-full text-left px-3 py-3.5 text-gray-800 font-semibold hover:text-custom-secondary transition-colors"
+                  >
+                    {link.label}
+                  </button>
+                  {/* Sub-items indented */}
+                  {aboutDropdownItems.slice(1).map((item) => (
+                    <button
+                      key={item.label}
+                      onClick={() => { navigate(item.page); setMenuOpen(false); }}
+                      className="flex flex-col w-full text-left pl-7 pr-3 py-2.5 text-gray-600 hover:text-custom-secondary hover:bg-gray-50 transition-colors"
+                    >
+                      <span className="text-sm font-semibold">{item.label}</span>
+                      <span className="text-[11px] text-gray-400">{item.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              );
+            }
+            return (
+              <button
+                key={link.href}
+                onClick={() => handleNavClick(link)}
+                className="block w-full text-left px-3 py-3.5 text-gray-800 font-semibold border-b border-gray-100 hover:text-custom-secondary transition-colors"
+              >
+                {link.label}
+              </button>
+            );
+          })}
         </div>
       )}
     </nav>
