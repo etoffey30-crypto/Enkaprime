@@ -4,6 +4,7 @@ Allow: /
 # Sitemap location
 Sitemap: https://enkaprime.com/sitemap.xml
 
-# Disallow admin
+# Disallow admin and CMS routes
 Disallow: /admin
 Disallow: /cms
+Disallow: /admin-cms

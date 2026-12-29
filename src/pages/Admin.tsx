@@ -4,7 +4,7 @@ import {
   Phone, Settings, LogOut, Menu, X, Save, Plus, Trash2, Edit3,
   Image as ImageIcon, Users, Eye, CheckCircle, AlertCircle,
   Mail, Clock, Download, ExternalLink, Search, Globe, Database, RefreshCw,
-  ArrowUp, ArrowDown, Layers, Compass
+  ArrowUp, ArrowDown, Layers, Compass, HardDrive
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { uploadImageToStorage } from '../lib/storage';
@@ -56,6 +56,9 @@ import {
   deleteBlogFromSupabase,
 } from '../lib/blogs';
 import RichTextEditor from '../components/RichTextEditor';
+import AdminPeople from './AdminPeople';
+import AdminSEO from './AdminSEO';
+import AdminBackup from './AdminBackup';
 
 const GOLD = '#C9A84C';
 const NAVY = '#0F2044';
@@ -771,17 +774,20 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
   }
 
   const TABS = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'home', label: 'Home Page', icon: Home },
-    { id: 'about', label: 'About Page', icon: Info },
-    { id: 'services', label: 'Services', icon: Briefcase },
-    { id: 'trainings', label: 'Training Courses', icon: GraduationCap },
-    { id: 'programmes', label: 'Training Calendar', icon: BookOpen },
-    { id: 'blogs', label: 'Blogs', icon: BookOpen },
-    { id: 'contact', label: 'Contact', icon: Phone },
-    { id: 'banner', label: 'Download Banner', icon: Download },
-    { id: 'visitors', label: 'Visitors & Leads', icon: Users },
-    { id: 'settings', label: 'Site Settings', icon: Settings },
+    { id: 'dashboard',  label: 'Dashboard',          icon: LayoutDashboard },
+    { id: 'home',       label: 'Home Page',           icon: Home },
+    { id: 'about',      label: 'About Page',          icon: Info },
+    { id: 'services',   label: 'Services',            icon: Briefcase },
+    { id: 'trainings',  label: 'Training Courses',    icon: GraduationCap },
+    { id: 'programmes', label: 'Training Calendar',   icon: BookOpen },
+    { id: 'blogs',      label: 'Blogs',               icon: BookOpen },
+    { id: 'people',     label: 'People & Partners',   icon: Users },
+    { id: 'contact',    label: 'Contact',             icon: Phone },
+    { id: 'banner',     label: 'Download Banner',     icon: Download },
+    { id: 'seo',        label: 'SEO Management',      icon: Globe },
+    { id: 'backup',     label: 'Backup & Recovery',   icon: HardDrive },
+    { id: 'visitors',   label: 'Visitors & Leads',    icon: Eye },
+    { id: 'settings',   label: 'Site Settings',       icon: Settings },
   ];
 
   return (
@@ -942,8 +948,25 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
               setShowDbAuth={setShowDbAuthModal}
             />
           )}
+          {tab === 'people' && (
+            <AdminPeople
+              settings={settings}
+              onSaveSettings={async (updates) => {
+                const ok = await saveSettings(updates);
+                return ok;
+              }}
+              showToast={showToast}
+            />
+          )}
           {tab === 'contact' && <ContactTab key={`contact-${settingsVersion}`} settings={settings} saveSettings={saveSettings} contacts={contacts} />}
           {tab === 'banner' && <BannerTab key={`banner-${settingsVersion}`} settings={settings} saveSettings={saveSettings} />}
+          {tab === 'seo' && (
+            <AdminSEO
+              settings={settings}
+              showToast={showToast}
+            />
+          )}
+          {tab === 'backup' && <AdminBackup showToast={showToast} />}
           {tab === 'visitors' && <VisitorsTab visitors={visitors} contacts={contacts} />}
           {tab === 'settings' && <SiteSettingsTab key={`settings-${settingsVersion}`} settings={settings} saveSettings={saveSettings} />}
         </div>

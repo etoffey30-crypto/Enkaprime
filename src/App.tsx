@@ -23,6 +23,7 @@ import About from './pages/About';
 import Admin from './pages/Admin';
 import Blogs from './pages/Blogs';
 import BlogPost from './pages/BlogPost';
+import Team from './pages/Team';
 
 const NAV_LINKS = [
   { label: 'Home', href: 'home' },
@@ -701,6 +702,7 @@ export default function App() {
         programmes: 'Training & Capacity Building | Corporate Programmes | Enka Prime',
         blogs: 'Corporate Insights & Blogs | Enka Prime Consulting',
         contact: 'Contact Us | Enka Prime Consulting Ltd',
+        team: 'Our People & Partners | Enka Prime Consulting Ltd',
       };
       document.title = titles[page] || titles.home;
       const canonical = document.querySelector('link[rel="canonical"]');
@@ -751,6 +753,8 @@ export default function App() {
         return <Blogs onNavigate={navigate} />;
       case 'about':
         return <About onNavigate={navigate} settings={dbSettings} />;
+      case 'team':
+        return <Team onNavigate={navigate} settings={dbSettings} />;
       case 'contact':
         return (
           <ContactPage

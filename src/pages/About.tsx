@@ -14,6 +14,12 @@ interface AboutProps {
   settings: Record<string, string>;
 }
 
+function isSectionEnabled(settings: Record<string, string>): boolean {
+  return ['section_founder_active', 'section_board_active', 'section_consultants_active',
+          'section_partners_active', 'section_clients_active', 'section_case_studies_active']
+    .some((k) => settings[k] === 'true');
+}
+
 export default function About({ onNavigate, settings }: AboutProps) {
   const pageTitle = settings.about_page_title || SITE_DEFAULT_SETTINGS.about_page_title;
   const pageSubtitle = settings.about_page_subtitle || SITE_DEFAULT_SETTINGS.about_page_subtitle;
@@ -32,6 +38,7 @@ export default function About({ onNavigate, settings }: AboutProps) {
 
   const primeValues = parsePrimeItems(settings.prime_core_values, DEFAULT_PRIME_CORE_VALUES);
   const primeApproach = parsePrimeItems(settings.prime_systems_approach, DEFAULT_PRIME_SYSTEMS_APPROACH);
+  const hasTeamSection = isSectionEnabled(settings);
 
   return (
     <div className="min-h-screen bg-white font-sans pt-20 overflow-hidden">
@@ -282,9 +289,31 @@ export default function About({ onNavigate, settings }: AboutProps) {
         </div>
       </section>
 
+      {/* Team link — only shown when at least one people section is enabled */}
+      {hasTeamSection && (
+        <section className="py-10 sm:py-14 bg-gray-50 border-t border-gray-200">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 text-center">
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-bold tracking-widest uppercase mb-4"
+              style={{ background: `${GOLD}22`, color: GOLD }}>
+              Our People
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-bold mb-4" style={{ color: NAVY }}>
+              Meet Our Founder, Board & Associate Consultants
+            </h2>
+            <p className="text-gray-600 mb-6 leading-relaxed max-w-2xl mx-auto">
+              The professionals and organisations that strengthen our consulting practice.
+            </p>
+            <button onClick={() => onNavigate('team')}
+              className="inline-flex items-center gap-2 px-8 py-4 rounded-xl font-bold text-white hover:scale-105 transition-all"
+              style={{ background: NAVY }}>
+              View Our People &amp; Partners <ArrowRight size={18} />
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Contact CTA */}
-      <section className="py-14 sm:py-20 relative overflow-hidden">
-        <div className="absolute inset-0">
+      <section className="py-14 sm:py-20 relative overflow-hidden">        <div className="absolute inset-0">
           <img
             src={settings.about_cta_image || 'https://images.pexels.com/photos/3532554/pexels-photo-3532554.jpeg'}
             alt="Partnership"
