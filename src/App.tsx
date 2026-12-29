@@ -396,6 +396,21 @@ export default function App() {
     migrateData();
   }, []);
 
+  // Close both nav dropdowns on any outside click
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (dropdownRef.current && !dropdownRef.current.contains(target)) {
+        setServicesDropdownOpen(false);
+      }
+      if (aboutDropdownRef.current && !aboutDropdownRef.current.contains(target)) {
+        setAboutDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
   // Global delegated handler: when clicking any element with .fly-trigger,
   // animate all .fly-target elements within the same section with a fly-in effect.
   useEffect(() => {
@@ -820,7 +835,7 @@ export default function App() {
                   key={link.href}
                   className="relative"
                   ref={dropdownRef}
-                  onMouseEnter={() => setServicesDropdownOpen(true)}
+                  onMouseEnter={() => { setServicesDropdownOpen(true); setAboutDropdownOpen(false); }}
                   onMouseLeave={() => setServicesDropdownOpen(false)}
                 >
                   <button
@@ -913,7 +928,7 @@ export default function App() {
                   key={link.href}
                   className="relative"
                   ref={aboutDropdownRef}
-                  onMouseEnter={() => setAboutDropdownOpen(true)}
+                  onMouseEnter={() => { setAboutDropdownOpen(true); setServicesDropdownOpen(false); }}
                   onMouseLeave={() => setAboutDropdownOpen(false)}
                 >
                   <button
