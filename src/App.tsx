@@ -242,6 +242,7 @@ export default function App() {
   const [submitted, setSubmitted] = useState(false);
   const [servicesDropdownOpen, setServicesDropdownOpen] = useState(false);
   const [aboutDropdownOpen, setAboutDropdownOpen] = useState(false);
+  const [peopleSubOpen, setPeopleSubOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const aboutDropdownRef = useRef<HTMLDivElement>(null);
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
@@ -794,27 +795,26 @@ export default function App() {
   const principalNavServices = dbServices.filter((s) => s.service_group === 'principal');
   const supportingNavServices = dbServices.filter((s) => s.service_group !== 'principal');
 
-  // Build About dropdown items from active People & Partners section flags
-  const aboutDropdownItems = (() => {
-    const items: { label: string; desc: string; page: string }[] = [
-      { label: 'About Enka Prime', desc: 'Our story, mission & values', page: 'about' },
-    ];
+  // Build People & Partners sub-items from active section flags
+  const peopleSubItems = (() => {
+    const items: { label: string; desc: string }[] = [];
     if (dbSettings.section_founder_active === 'true')
-      items.push({ label: 'Our Founder', desc: 'Founding leadership', page: 'team' });
+      items.push({ label: 'Founder Profile', desc: 'Founding leadership' });
     if (dbSettings.section_board_active === 'true')
-      items.push({ label: 'Board of Directors', desc: 'Governance & strategy', page: 'team' });
+      items.push({ label: 'Board of Directors', desc: 'Governance & strategy' });
     if (dbSettings.section_consultants_active === 'true')
-      items.push({ label: 'Associate Consultants', desc: 'Local & international specialists', page: 'team' });
+      items.push({ label: 'Associate Consultants', desc: 'Local & international specialists' });
     if (dbSettings.section_partners_active === 'true')
-      items.push({ label: 'Strategic Partners', desc: 'Our collaboration network', page: 'team' });
+      items.push({ label: 'Strategic Partners', desc: 'Our collaboration network' });
     if (dbSettings.section_clients_active === 'true')
-      items.push({ label: 'Clients & Testimonials', desc: 'What our clients say', page: 'team' });
+      items.push({ label: 'Clients & Testimonials', desc: 'What our clients say' });
     if (dbSettings.section_case_studies_active === 'true')
-      items.push({ label: 'Projects & Case Studies', desc: 'Selected engagements', page: 'team' });
+      items.push({ label: 'Projects & Case Studies', desc: 'Selected engagements' });
     return items;
   })();
-  // Only show dropdown when at least one extra section is active (more than just "About Enka Prime")
-  const hasAboutDropdown = aboutDropdownItems.length > 1;
+  // Show About dropdown when at least one People & Partners section is active
+  const hasPeopleSection = peopleSubItems.length > 0;
+  const hasAboutDropdown = hasPeopleSection;
 
   const NavBar = () => (
     <nav 
@@ -912,7 +912,7 @@ export default function App() {
             // ── About Us dropdown (dynamic — appears when sections are ON) ───
             if (link.href === 'about') {
               if (!hasAboutDropdown) {
-                // Plain link when no extra sections are active
+                // Plain link when no People & Partners sections are active
                 return (
                   <button
                     key={link.href}
@@ -929,10 +929,10 @@ export default function App() {
                   className="relative"
                   ref={aboutDropdownRef}
                   onMouseEnter={() => { setAboutDropdownOpen(true); setServicesDropdownOpen(false); }}
-                  onMouseLeave={() => setAboutDropdownOpen(false)}
+                  onMouseLeave={() => { setAboutDropdownOpen(false); setPeopleSubOpen(false); }}
                 >
                   <button
-                    onClick={() => { navigate('about'); setAboutDropdownOpen(false); }}
+                    onClick={() => { navigate('about'); setAboutDropdownOpen(false); setPeopleSubOpen(false); }}
                     className="flex items-center gap-1 text-[15px] font-semibold tracking-wide text-gray-800 hover:text-[#9A7420] transition-colors duration-200 py-2"
                   >
                     {link.label}
@@ -941,19 +941,54 @@ export default function App() {
 
                   {aboutDropdownOpen && (
                     <div
-                      className="absolute top-full left-0 mt-1 w-64 bg-white rounded-xl shadow-xl border border-gray-100 py-2 z-50 animate-fade-in"
+                      className="absolute top-full left-0 mt-1 w-56 bg-white rounded-xl shadow-xl border border-gray-100 py-2 z-50 animate-fade-in"
                       style={{ boxShadow: '0 10px 25px rgba(15,32,68,0.10)' }}
                     >
-                      {aboutDropdownItems.map((item, idx) => (
+                      {/* About Enka Prime */}
+                      <button
+                        onClick={() => { navigate('about'); setAboutDropdownOpen(false); setPeopleSubOpen(false); }}
+                        className="w-full flex flex-col px-4 py-2.5 text-left text-sm text-gray-700 hover:bg-gray-50 hover:text-custom-secondary transition-colors border-b border-gray-100 mb-1"
+                      >
+                        <span className="font-semibold leading-snug">About Enka Prime</span>
+                        <span className="text-[11px] text-gray-400 mt-0.5">Our story, mission &amp; values</span>
+                      </button>
+
+                      {/* People & Partners — flyout trigger */}
+                      <div
+                        className="relative"
+                        onMouseEnter={() => setPeopleSubOpen(true)}
+                        onMouseLeave={() => setPeopleSubOpen(false)}
+                      >
                         <button
-                          key={item.label}
-                          onClick={() => { navigate(item.page); setAboutDropdownOpen(false); }}
-                          className={`w-full flex flex-col px-4 py-2.5 text-left text-sm text-gray-700 hover:bg-gray-50 hover:text-custom-secondary transition-colors ${idx === 0 ? 'border-b border-gray-100 mb-1' : ''}`}
+                          onClick={() => { navigate('team'); setAboutDropdownOpen(false); setPeopleSubOpen(false); }}
+                          className="w-full flex items-center justify-between px-4 py-2.5 text-left text-sm text-gray-700 hover:bg-gray-50 hover:text-custom-secondary transition-colors"
                         >
-                          <span className="font-semibold leading-snug">{item.label}</span>
-                          <span className="text-[11px] text-gray-400 mt-0.5">{item.desc}</span>
+                          <div>
+                            <span className="font-semibold leading-snug block">People &amp; Partners</span>
+                            <span className="text-[11px] text-gray-400">Our team &amp; network</span>
+                          </div>
+                          <ChevronDown size={13} className="-rotate-90 text-gray-400 flex-shrink-0 ml-2" />
                         </button>
-                      ))}
+
+                        {/* Sub-dropdown flyout */}
+                        {peopleSubOpen && (
+                          <div
+                            className="absolute top-0 left-full ml-1 w-56 bg-white rounded-xl shadow-xl border border-gray-100 py-2 z-50 animate-fade-in"
+                            style={{ boxShadow: '0 10px 25px rgba(15,32,68,0.10)' }}
+                          >
+                            {peopleSubItems.map((sub) => (
+                              <button
+                                key={sub.label}
+                                onClick={() => { navigate('team'); setAboutDropdownOpen(false); setPeopleSubOpen(false); }}
+                                className="w-full flex flex-col px-4 py-2.5 text-left text-sm text-gray-700 hover:bg-gray-50 hover:text-custom-secondary transition-colors"
+                              >
+                                <span className="font-semibold leading-snug">{sub.label}</span>
+                                <span className="text-[11px] text-gray-400 mt-0.5">{sub.desc}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1030,7 +1065,7 @@ export default function App() {
             })}
           </div>
           {navLinks.filter((l: any) => !l.hasDropdown && l.href !== 'services').map((link: any) => {
-            // About Us in mobile — show sub-items inline when sections are active
+            // About Us in mobile — show People & Partners group when sections are active
             if (link.href === 'about' && hasAboutDropdown) {
               return (
                 <div key={link.href} className="border-b border-gray-100">
@@ -1040,17 +1075,26 @@ export default function App() {
                   >
                     {link.label}
                   </button>
-                  {/* Sub-items indented */}
-                  {aboutDropdownItems.slice(1).map((item) => (
+                  {/* People & Partners heading */}
+                  <div className="px-3 pb-1">
                     <button
-                      key={item.label}
-                      onClick={() => { navigate(item.page); setMenuOpen(false); }}
-                      className="flex flex-col w-full text-left pl-7 pr-3 py-2.5 text-gray-600 hover:text-custom-secondary hover:bg-gray-50 transition-colors"
+                      onClick={() => { navigate('team'); setMenuOpen(false); }}
+                      className="block w-full text-left px-3 py-2.5 text-gray-700 font-semibold text-sm bg-gray-50 rounded-lg hover:text-custom-secondary transition-colors mb-1"
                     >
-                      <span className="text-sm font-semibold">{item.label}</span>
-                      <span className="text-[11px] text-gray-400">{item.desc}</span>
+                      People &amp; Partners
                     </button>
-                  ))}
+                    {/* Sub-items indented */}
+                    {peopleSubItems.map((item) => (
+                      <button
+                        key={item.label}
+                        onClick={() => { navigate('team'); setMenuOpen(false); }}
+                        className="flex flex-col w-full text-left pl-7 pr-3 py-2 text-gray-600 hover:text-custom-secondary hover:bg-gray-50 transition-colors rounded-lg"
+                      >
+                        <span className="text-sm font-semibold">{item.label}</span>
+                        <span className="text-[11px] text-gray-400">{item.desc}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               );
             }
