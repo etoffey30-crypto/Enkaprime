@@ -299,10 +299,6 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
     ls.set('local_settings', arr);
     window.dispatchEvent(new Event('enka-cms-updated'));
 
-    if (!okMap) {
-      showToast('Browser storage full — saving directly to live database.', 'error');
-    }
-
     // Always attempt Supabase write — works with both authenticated sessions
     // and the anon key (after migration 015 adds anon write policies)
     const { ok, error } = await upsertSiteSettingsToSupabase(updates);
