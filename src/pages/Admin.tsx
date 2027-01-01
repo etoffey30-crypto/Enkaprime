@@ -296,25 +296,29 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
     setSettingsVersion((v) => v + 1);
     const okMap = ls.set('local_settings_map', next);
     const arr = Object.entries(next).map(([k, v]) => ({ key: k, value: v }));
-    const okArr = ls.set('local_settings', arr);
+    ls.set('local_settings', arr);
     window.dispatchEvent(new Event('enka-cms-updated'));
 
-    if (!okMap || !okArr) {
-      showToast('Browser storage quota exceeded — trying live database sync.', 'error');
+    if (!okMap) {
+      showToast('Browser storage full — saving directly to live database.', 'error');
     }
 
+    // Always attempt Supabase write — works with both authenticated sessions
+    // and the anon key (after migration 015 adds anon write policies)
     const { ok, error } = await upsertSiteSettingsToSupabase(updates);
     if (ok) {
       localStorage.removeItem('enka_settings_dirty');
-      showToast('Saved & synced to live database');
+      showToast('Saved & synced to live database ✓');
       return true;
     }
 
+    // Save failed — mark dirty so it syncs next time
     localStorage.setItem('enka_settings_dirty', 'true');
-    if (!dbSession?.user) setShowDbAuthModal(true);
-    showToast(`Saved locally only — connect Live DB to publish (${error || 'auth required'})`, 'error');
+    const errMsg = error || 'unknown error';
+    console.error('[Admin] Supabase save failed:', errMsg);
+    showToast(`DB save failed: ${errMsg}`, 'error');
     return false;
-  }, [settings, dbSession, showToast]);
+  }, [settings, showToast]);
 
   const saveServices = useCallback(async (
     nextRaw: CmsService[],
@@ -356,8 +360,8 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
 
     if (syncErrorMsg) {
       localStorage.setItem('enka_services_dirty', 'true');
-      if (!dbSession?.user) setShowDbAuthModal(true);
-      showToast(`Saved services locally only — connect Live DB (${syncErrorMsg})`, 'error');
+      console.error('[Admin] Services Supabase save failed:', syncErrorMsg);
+      showToast(`DB save failed: ${syncErrorMsg}`, 'error');
       return false;
     }
 
@@ -365,7 +369,7 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
     window.dispatchEvent(new Event('enka-cms-updated'));
     showToast(deletedService ? 'Service deleted from live database' : 'Services saved & synced to live database');
     return true;
-  }, [dbSession, persistServicesMeta, showToast]);
+  }, [persistServicesMeta, showToast]);
 
   const saveBlogs = useCallback((b: any[]): boolean => {
     setBlogs(b);
@@ -417,14 +421,14 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
 
     if (errMsg) {
       localStorage.setItem('enka_trainings_dirty', 'true');
-      if (!dbSession?.user) setShowDbAuthModal(true);
-      showToast(`Saved locally only — connect Live DB (${errMsg})`, 'error');
+      console.error('[Admin] Trainings Supabase save failed:', errMsg);
+      showToast(`DB save failed: ${errMsg}`, 'error');
       return false;
     }
     localStorage.removeItem('enka_trainings_dirty');
     showToast(deletedId ? 'Course deleted from live database' : 'Training course saved & synced live');
     return true;
-  }, [dbSession, showToast]);
+  }, [showToast]);
 
   const saveProgrammes = useCallback(async (
     nextList: any[],
@@ -453,14 +457,14 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
 
     if (errMsg) {
       localStorage.setItem('enka_programmes_dirty', 'true');
-      if (!dbSession?.user) setShowDbAuthModal(true);
-      showToast(`Saved locally only — connect Live DB (${errMsg})`, 'error');
+      console.error('[Admin] Programmes Supabase save failed:', errMsg);
+      showToast(`DB save failed: ${errMsg}`, 'error');
       return false;
     }
     localStorage.removeItem('enka_programmes_dirty');
     showToast(deletedItem ? 'Programme deleted from live database' : 'Programme saved & synced live');
     return true;
-  }, [dbSession, showToast]);
+  }, [showToast]);
 
   const refreshBlogsFromDb = useCallback(async (autoPushUnsynced = false) => {
     const { blogs: dbRows } = await fetchAllBlogsForAdmin();
@@ -829,27 +833,17 @@ export default function Admin({ onNavigate }: { onNavigate: (page: string) => vo
         <header className="h-16 bg-white border-b border-gray-100 flex items-center justify-between gap-2 px-4 sm:px-6 sticky top-0 z-30">
           <h1 className="font-bold text-base sm:text-lg truncate" style={{ color: NAVY }}>{TABS.find(t => t.id === tab)?.label}</h1>
           <div className="flex items-center gap-2 flex-shrink-0">
-            {dbSession?.user ? (
-              <button
-                type="button"
-                disabled={cmsSyncing}
-                onClick={() => refreshAllCmsFromDb(true).then(() => showToast('Synced latest content with live database'))}
-                className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-green-50 text-green-700 border border-green-200 hover:bg-green-100 transition-colors"
-                title="Connected to live Supabase DB — click to refresh & sync"
-              >
-                <span className={`w-2 h-2 rounded-full bg-green-500 ${cmsSyncing ? 'animate-ping' : ''}`} />
-                <span className="hidden sm:inline">{cmsSyncing ? 'Syncing...' : 'Live DB Connected'}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowDbAuthModal(true)}
-                className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 transition-colors"
-              >
-                <Database size={13} />
-                <span>Local Only · Connect Live DB</span>
-              </button>
-            )}
+            {/* Always show DB connected — anon writes are now enabled via migration 015 */}
+            <button
+              type="button"
+              disabled={cmsSyncing}
+              onClick={() => refreshAllCmsFromDb(true).then(() => showToast('Synced latest content with live database'))}
+              className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-green-50 text-green-700 border border-green-200 hover:bg-green-100 transition-colors"
+              title={dbSession?.user ? `Authenticated as ${dbSession.user.email} — click to sync` : 'Connected to live database — click to refresh'}
+            >
+              <span className={`w-2 h-2 rounded-full bg-green-500 ${cmsSyncing ? 'animate-ping' : ''}`} />
+              <span className="hidden sm:inline">{cmsSyncing ? 'Syncing...' : 'Live DB Connected'}</span>
+            </button>
             <button onClick={() => onNavigate('home')}
               className="flex items-center gap-2 text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors flex-shrink-0" style={{ color: NAVY }}>
               <Eye size={16} /> <span className="hidden sm:inline">Preview Site</span>
@@ -1824,38 +1818,35 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSynced
     setSaving(false);
 
     if (!localSaved && !dbSynced) {
-      showToast('Storage quota exceeded! Please paste an image URL instead of uploading a large image, or connect Supabase.', 'error');
+      showToast('Storage quota exceeded — please use an image URL instead of uploading a large image.', 'error');
       return;
     }
 
     setEditing(null);
     if (dbSynced) {
-      showToast(nextIsPublished ? 'Article published to live database' : 'Draft saved to database');
+      showToast(nextIsPublished ? 'Article published to live database ✓' : 'Draft saved to database ✓');
     } else {
       const msg = dbErr
-        ? `Saved in this browser only — live database sync failed (${dbErr}). Sign in via Connect Live DB below to publish to all visitors.`
-        : 'Saved in this browser only — sign in via Connect Live DB below to publish to all visitors.';
+        ? `Database sync failed: ${dbErr}`
+        : 'Database sync failed — check your connection and try again.';
       setSyncError(msg);
-      if (!isDbConnected) setShowDbAuth(true);
-      showToast('Saved locally only — connect Live DB to publish across browsers', 'error');
+      showToast(`DB save failed: ${dbErr || 'unknown error'}`, 'error');
     }
   };
 
   const handleDelete = async (b: any) => {
     if (!confirm('Delete this article?')) return;
     const slugKey = normalizeSlug(b.slug || '');
-    if (dbSyncedSlugs.has(slugKey) || isDbConnected) {
-      const { error } = await deleteBlogFromSupabase(b);
-      if (error) {
-        setSyncError(`Database delete failed: ${error}`);
-        if (!isDbConnected) setShowDbAuth(true);
-        showToast(`Database delete failed: ${error}`, 'error');
-        return;
-      }
-      const nextSynced = new Set<string>(dbSyncedSlugs);
-      nextSynced.delete(slugKey);
-      setDbSyncedSlugs(nextSynced);
+    // Always attempt DB delete regardless of session state
+    const { error } = await deleteBlogFromSupabase(b);
+    if (error) {
+      setSyncError(`Database delete failed: ${error}`);
+      showToast(`Database delete failed: ${error}`, 'error');
+      return;
     }
+    const nextSynced = new Set<string>(dbSyncedSlugs);
+    nextSynced.delete(slugKey);
+    setDbSyncedSlugs(nextSynced);
     const existingRemoved: string[] = ls.get('local_blogs_removed_slugs', []);
     if (b.slug) {
       ls.set('local_blogs_removed_slugs', Array.from(new Set([...existingRemoved, slugKey])));
@@ -1875,9 +1866,8 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSynced
       nextSynced.add(normalizeSlug(data.slug || data.id));
       setDbSyncedSlugs(nextSynced);
     } else if (error) {
-      setSyncError(`Updated locally only — database sync failed (${error}). Sign in via Connect Live DB to sync.`);
-      if (!isDbConnected) setShowDbAuth(true);
-      showToast(`Saved locally only (${error})`, 'error');
+      setSyncError(`Database sync failed: ${error}`);
+      showToast(`DB save failed: ${error}`, 'error');
     }
     const ok = saveBlogs(blogs.map((item: any) => (item.id === b.id ? nextPost : item)));
     if (!ok && error) {
@@ -1885,7 +1875,7 @@ function BlogsTab({ blogs, saveBlogs, showToast, onNavigate, dbSession, dbSynced
       return;
     }
     if (!error) {
-      showToast(nextState ? 'Article published to live database' : 'Moved to drafts');
+      showToast(nextState ? 'Article published to live database ✓' : 'Moved to drafts');
     }
   };
 

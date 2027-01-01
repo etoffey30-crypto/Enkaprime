@@ -289,45 +289,41 @@ export default function App() {
   }, [showBanner]);
 
   const loadPublicData = useCallback(async () => {
-    // 1. Hydrate from local cache only if there are pending offline admin edits
-    const hasUnsyncedSettings = localStorage.getItem('enka_settings_dirty') === 'true';
-    const localMap: Record<string, string> = {};
-    try {
-      const rawMap = localStorage.getItem('local_settings_map');
-      if (rawMap) {
-        Object.assign(localMap, JSON.parse(rawMap));
-      } else {
-        const rawArr = localStorage.getItem('local_settings');
-        if (rawArr) {
-          JSON.parse(rawArr).forEach((s: any) => { if (s?.key) localMap[s.key] = s.value; });
-        }
-      }
-    } catch { /* ignore */ }
-
-    let mergedSettings: Record<string, string> = {
-      ...SITE_DEFAULT_SETTINGS,
-      ...(hasUnsyncedSettings ? localMap : {}),
-    };
-
-    // 2. Always fetch live site_settings from Supabase as the authoritative source
+    // Always fetch live site_settings from Supabase first — it is the authoritative source
     const { settings: remoteSettings } = await fetchSiteSettingsFromSupabase();
-    if (remoteSettings && Object.keys(remoteSettings).length > 0 && !hasUnsyncedSettings) {
+
+    let mergedSettings: Record<string, string> = { ...SITE_DEFAULT_SETTINGS };
+
+    if (remoteSettings && Object.keys(remoteSettings).length > 0) {
+      // Live DB has data — use it, clear any stale dirty flag
       mergedSettings = { ...SITE_DEFAULT_SETTINGS, ...remoteSettings };
+      localStorage.removeItem('enka_settings_dirty');
+    } else {
+      // DB unreachable — fall back to any locally-cached admin edits
+      try {
+        const rawMap = localStorage.getItem('local_settings_map');
+        if (rawMap) {
+          const localMap = JSON.parse(rawMap);
+          mergedSettings = { ...SITE_DEFAULT_SETTINGS, ...localMap };
+        } else {
+          const rawArr = localStorage.getItem('local_settings');
+          if (rawArr) {
+            JSON.parse(rawArr).forEach((s: any) => { if (s?.key) mergedSettings[s.key] = s.value; });
+          }
+        }
+      } catch { /* ignore */ }
     }
     setDbSettings(mergedSettings);
 
-    // 3. Load services with group & strategic role metadata (live Supabase first)
+    // Load services — live Supabase first, local cache as fallback
     const metaMap = parseServicesMeta(mergedSettings.services_meta);
-    const hasUnsyncedServices = localStorage.getItem('enka_services_dirty') === 'true';
-
     let loadedServices: CmsService[] | null = null;
-    if (!hasUnsyncedServices) {
-      const { services: remoteServices } = await fetchServicesFromSupabase(true, metaMap);
-      if (remoteServices && remoteServices.length > 0) {
-        loadedServices = remoteServices;
-      }
-    }
-    if (!loadedServices && hasUnsyncedServices) {
+
+    const { services: remoteServices } = await fetchServicesFromSupabase(true, metaMap);
+    if (remoteServices && remoteServices.length > 0) {
+      loadedServices = remoteServices;
+      localStorage.removeItem('enka_services_dirty');
+    } else {
       try {
         const localSvcRaw = localStorage.getItem('local_services');
         if (localSvcRaw) {
